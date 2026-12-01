@@ -1,0 +1,29 @@
+<html><head><style>@font-face{font-family:Anton;src:url(anton.ttf)}body{margin:0;background:#000}</style></head><body><canvas id=c width=1080 height=1920></canvas><script>
+const c=document.getElementById('c'),x=c.getContext('2d');const W=1080,H=1920,GR='#5ee07a',RD='#ff4d5e',GD='#f7b81a';
+function R(n){let s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(s)}
+function glow(s,y,size,col,blur=34){x.font=size+'px Anton';x.textAlign='center';x.textBaseline='alphabetic';x.shadowColor=col;x.shadowBlur=blur;x.fillStyle=col;x.fillText(s,540,y);x.shadowBlur=blur/2;x.fillText(s,540,y);x.shadowBlur=0}
+function draw(pnl){
+ x.fillStyle='#121214';x.fillRect(0,0,W,H);
+ const g=x.createRadialGradient(540,760,50,540,760,950);g.addColorStop(0,'rgba(247,184,26,.10)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.strokeStyle='rgba(255,255,255,.035)';x.lineWidth=1;for(let i=0;i<W;i+=48){x.beginPath();x.moveTo(i,0);x.lineTo(i,H);x.stroke()}for(let j=0;j<H;j+=48){x.beginPath();x.moveTo(0,j);x.lineTo(W,j);x.stroke()}
+ for(let i=0;i<40;i++){x.fillStyle='rgba(94,224,122,'+(0.2+R(i)*.4)+')';x.beginPath();x.arc(R(i+1)*W,R(i+2)*H,2+R(i+3)*2.5,0,7);x.fill()}
+ x.fillStyle=GD;x.shadowColor=GD;x.shadowBlur=20;x.fillRect(170,78,16,40);x.fillRect(176,68,4,60);x.shadowBlur=0;
+ glow('CALLED IT.',275,150,GR);glow('61K = SHORT ZONE',400,96,'#ffffff',24);
+ // chart: rise into 61K, reject
+ const LV=600,X0=110,X1=970,n=24;const Y=v=>LV+(1-v)*420; // v=1 at level
+ const path=[.15,.22,.2,.33,.4,.37,.5,.58,.55,.68,.76,.72,.85,.93,.9,.99,.97,.93,.89,.91,.92,.9,.93,.91];
+ // level line
+ x.save();x.shadowColor=GD;x.shadowBlur=26;x.strokeStyle=GD;x.lineWidth=5;x.setLineDash([26,14]);x.beginPath();x.moveTo(70,LV);x.lineTo(1010,LV);x.stroke();x.restore();
+ x.save();x.translate(220,LV-48);x.shadowColor=GD;x.shadowBlur=20;x.fillStyle='#2a2210';x.strokeStyle=GD;x.lineWidth=3;x.beginPath();x.roundRect(-95,-32,190,64,14);x.fill();x.stroke();x.shadowBlur=0;x.font='44px Anton';x.fillStyle=GD;x.textAlign='center';x.textBaseline='middle';x.fillText('61K',0,2);x.restore();
+ let prev=path[0]-.05;path.forEach((cl,i)=>{const o=prev;prev=cl;const xx=X0+i*(X1-X0)/n;const up=cl>o;const col=(i>=16&&i<=18)?RD:(up?GD:'#8a8a94');const hi=Math.max(o,cl)+R(i+4)*.04,lo=Math.min(o,cl)-R(i+5)*.04;const h2=i==15?1.03:Math.min(hi,1.02);
+  x.globalAlpha=(i>=16&&i<=18)?.95:.6;x.strokeStyle=col;x.lineWidth=3;x.beginPath();x.moveTo(xx+11,Y(h2));x.lineTo(xx+11,Y(lo));x.stroke();x.fillStyle=col;x.fillRect(xx,Y(Math.max(o,cl)),22,Math.max(5,Math.abs(Y(cl)-Y(o))))});x.globalAlpha=1;
+ x.save();x.translate(X0+17.5*(X1-X0)/n,LV+150);x.shadowColor=RD;x.shadowBlur=18;x.fillStyle='#2a1418';x.strokeStyle=RD;x.lineWidth=3;x.beginPath();x.roundRect(-120,-32,240,64,14);x.fill();x.stroke();x.shadowBlur=0;x.font='40px Anton';x.fillStyle=RD;x.textAlign='center';x.textBaseline='middle';x.fillText('QUICK SCALP',0,2);x.restore();
+ x.save();x.translate(X0+15*(X1-X0)/n+11,LV);x.shadowColor='#fff';x.shadowBlur=30;x.fillStyle='rgba(255,255,255,.9)';x.beginPath();x.arc(0,0,9,0,7);x.fill();x.restore();
+ // pnl card
+ const cw=860,ch=cw*pnl.height/pnl.width;x.save();x.translate(540,1270);x.rotate(-.035);x.shadowColor=GR;x.shadowBlur=50;x.fillStyle=GR;x.beginPath();x.roundRect(-cw/2-8,-ch/2-8,cw+16,ch+16,30);x.fill();x.shadowBlur=0;x.beginPath();x.roundRect(-cw/2,-ch/2,cw,ch,24);x.clip();x.drawImage(pnl,-cw/2,-ch/2,cw,ch);x.restore();
+ x.save();x.translate(540,1270-ch/2-40);x.rotate(-.035);x.font='40px Anton';x.textAlign='center';x.fillStyle=RD;x.shadowColor=RD;x.shadowBlur=18;x.fillText('SHORT BTC',0,0);x.restore();
+ x.globalAlpha=.16;x.fillStyle=GD;x.fillRect(398,1546,8,34);x.fillStyle='#fff';x.font='46px Anton';x.textAlign='center';x.fillText('MORRO CRYPTO',562,1580);x.globalAlpha=.13;x.font='30px Anton';x.fillText('NOT FINANCIAL ADVICE',540,1623);x.globalAlpha=1;
+ glow('FULL PLAN IN MY LAST VIDEO',1740,62,GD,22);
+}
+const a=new Image();a.src='card.png';document.fonts.load('100px Anton').then(()=>a.complete?1:new Promise(r=>a.onload=r)).then(()=>{draw(a);document.title='done'});
+</script></body></html>

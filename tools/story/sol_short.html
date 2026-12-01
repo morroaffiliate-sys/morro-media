@@ -1,0 +1,30 @@
+<html><head><style>@font-face{font-family:Anton;src:url(anton.ttf)}body{margin:0;background:#000}</style></head><body><canvas id=c width=1080 height=1920></canvas><script>
+const c=document.getElementById('c'),x=c.getContext('2d');const W=1080,H=1920,GR='#5ee07a',RD='#ff4d5e',GD='#f7b81a';
+function R(n){let s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(s)}
+function draw(pnl,sol){
+ x.fillStyle='#121214';x.fillRect(0,0,W,H);
+ const g=x.createRadialGradient(540,900,50,540,900,1000);g.addColorStop(0,'rgba(255,77,94,.10)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.strokeStyle='rgba(255,255,255,.035)';x.lineWidth=1;for(let i=0;i<W;i+=48){x.beginPath();x.moveTo(i,0);x.lineTo(i,H);x.stroke()}for(let j=0;j<H;j+=48){x.beginPath();x.moveTo(0,j);x.lineTo(W,j);x.stroke()}
+ for(let i=0;i<40;i++){x.fillStyle='rgba(94,224,122,'+(0.2+R(i)*.4)+')';x.beginPath();x.arc(R(i+1)*W,R(i+2)*H,2+R(i+3)*2.5,0,7);x.fill()}
+ // candle logo
+ x.fillStyle=GD;x.shadowColor=GD;x.shadowBlur=20;x.fillRect(170,78,16,40);x.fillRect(176,68,4,60);x.shadowBlur=0;
+ // chart: SOL dropping
+ let p=0.15;const n=26,X0=150,X1=900;const ps=[];for(let i=0;i<n;i++){const tr=i<6?(R(i)*.06-.01):(-.035+ (R(i+9)-.45)*.07);const o=p;p=Math.min(.95,Math.max(.02,p-tr));ps.push([o,p])}
+ const Y=v=>520+v*820;x.globalAlpha=.55;ps.forEach(([o,cl],i)=>{const xx=X0+i*(X1-X0)/n;const up=cl<o;const col=up?GD:'#8a8a94';const hi=Math.min(o,cl)-R(i+4)*.03,lo=Math.max(o,cl)+R(i+5)*.03;x.strokeStyle=col;x.lineWidth=3;x.beginPath();x.moveTo(xx+10,Y(hi));x.lineTo(xx+10,Y(lo));x.stroke();x.fillStyle=col;x.fillRect(xx,Y(Math.min(o,cl)),20,Math.max(4,Math.abs(Y(cl)-Y(o))))});x.globalAlpha=1;
+ // short entry line + arrow
+ const ey=Y(ps[5][1]);
+ x.save();x.translate(X0+7*(X1-X0)/n+80,ey+150);x.shadowColor=RD;x.shadowBlur=24;x.fillStyle=RD;x.beginPath();x.moveTo(0,40);x.lineTo(28,0);x.lineTo(11,0);x.lineTo(11,-36);x.lineTo(-11,-36);x.lineTo(-11,0);x.lineTo(-28,0);x.closePath();x.fill();x.restore();
+ x.save();x.translate(X0+190,ey+60);x.shadowColor=RD;x.shadowBlur=18;x.fillStyle='#2a1418';x.strokeStyle=RD;x.lineWidth=3;x.beginPath();x.roundRect(-130,-34,260,68,14);x.fill();x.stroke();x.shadowBlur=0;x.font='42px Anton';x.fillStyle=RD;x.textAlign='center';x.textBaseline='middle';x.fillText('SHORT SOL',0,2);x.restore();
+ // headline
+ function glow(s,y,size,col,blur=34){x.font=size+'px Anton';x.textAlign='center';x.textBaseline='alphabetic';x.shadowColor=col;x.shadowBlur=blur;x.fillStyle=col;x.fillText(s,540,y);x.shadowBlur=blur/2;x.fillText(s,540,y);x.shadowBlur=0}
+ glow('SHORT CLOSED.',275,140,GR);glow('+2.33R',405,130,'#ffffff',26);
+ // SOL logo
+ x.save();x.shadowColor='#9945ff';x.shadowBlur=40;x.beginPath();x.arc(540,1300,0,0,7);x.restore();
+ // pnl card tilted
+ const cw=880,ch=cw*pnl.height/pnl.width;x.save();x.translate(540,1010);x.rotate(-.035);x.shadowColor=GR;x.shadowBlur=50;x.fillStyle=GR;x.beginPath();x.roundRect(-cw/2-8,-ch/2-8,cw+16,ch+16,30);x.fill();x.shadowBlur=0;x.beginPath();x.roundRect(-cw/2,-ch/2,cw,ch,24);x.clip();x.drawImage(pnl,-cw/2,-ch/2,cw,ch);x.restore();
+ // watermark
+ x.globalAlpha=.16;x.fillStyle=GD;x.fillRect(398,1368,8,34);x.fillStyle='#fff';x.font='46px Anton';x.textAlign='center';x.fillText('MORRO CRYPTO',562,1402);x.globalAlpha=.13;x.font='30px Anton';x.fillText('NOT FINANCIAL ADVICE',540,1445);x.globalAlpha=1;
+ glow('PROFIT TAKEN',1530,64,GD,22);
+}
+const a=new Image(),b=new Image();a.src='pnl.jpg';b.src='sol.png';window.ready=document.fonts.load('100px Anton').then(()=>Promise.all([a,b].map(i=>i.complete?1:new Promise(r=>i.onload=r)))).then(()=>{draw(a,b);document.title='done'});
+</script></body></html>
