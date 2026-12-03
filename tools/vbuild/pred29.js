@@ -97,23 +97,61 @@ function K3(t){bg(t,SC_);const fill=eio(p(t,A.see,A.ten2-A.see+.35));const splas
   vignette()}
 // ---------- K4 hyperliquid
 const MK=chartPts(34,-80,1160,760,1500,41,45),HY=[[50,1450],[100,1390],[160,1430],[240,1300],[330,1340],[430,1180],[520,1240],[610,1050],[700,1100],[780,900],[850,960],[930,740],[990,690]];
-function K4(t){bg(t,HC);const q4=eio(p(t,A.num-1.15,.55));
-  // scrolling order-book bars on both sides
-  for(let i=0;i<18;i++){const w=60+R(i+Math.floor(t*7+i))*220;x.save();x.globalAlpha=.2;x.fillStyle=OK;x.fillRect(-170,520+i*60,w,40);x.fillStyle=NO;x.fillRect(1250-w,540+i*60,w,40);x.restore()}
-  if(q4<1){x.save();x.globalAlpha=1-q4;x.translate(0,q4*500);
-    lineChart(MK,NO,p(t,B4+.1,A.ran-B4-.2),.9,10,false);
-    const hp_=eio(p(t,A.bear+.2,A.hun-A.bear-.15));lineChart(HY,HC,hp_,1,18,true);
-    if(hp_>0){const n=(HY.length-1)*hp_,i=Math.min(HY.length-2,Math.floor(n)),f=n-i;const px=lerp(HY[i][0],HY[i+1][0],f),py=lerp(HY[i][1],HY[i+1][1],f);coin3('hype',px,py-10,78,Math.sin(t*4)*.5,HC);burst(px,py,(t*3)%1,HC,10,130,8)}
-    if(t<A.ran-.3){const z=eb(p(t,B4,.6));coin3('hype',CX,830,230*z*(1-p(t,A.bear+.1,.3)),(1-eo(p(t,B4,1)))*10,HC,1-p(t,A.bear+.1,.3))}
-    x.restore()}
-  if(t<A.num-1.15){if(t<A.bear-.15)slam('HYPERLIQUID',420,170,HC,t,B4+.2);else if(t<A.hun-.15)slam('BEAR MARKET',420,170,NO,t,A.bear-.15);else{slam('$98',470,330,'#fff',t,A.hun-.1);slam('ALL TIME HIGH',690,100,HC,t,A.hun+.1);shock(990,690,p(t,A.hun,.7),'#fff',500);burst(990,690,p(t,A.hun,1),HC,30,420);ic('flag',990,590,150*eb(p(t,A.hun,.4)),YL,1,Math.sin(t*8)*.08)}}
-  else{// slot reels waiting for your number
-    const z=eb(p(t,A.num-1.0,.5));coin3('hype',CX,640+Math.sin(t*3)*12,170*z,Math.sin(t*2.4)*.6,HC);
-    x.save();x.translate(CX,1110);x.scale(z,z);const glyph='0123456789';for(let r=0;r<4;r++){const rx=-450+r*232;x.save();gl(r?HC:YL,30);x.fillStyle='#0f1a19';x.strokeStyle=r?HC:YL;x.lineWidth=8;x.beginPath();x.roundRect(rx,-170,204,340,30);x.fill();x.stroke();x.beginPath();x.rect(rx+6,-160,192,320);x.clip();x.font='210px Anton';x.textAlign='center';x.textBaseline='middle';x.shadowBlur=0;
-        if(r===0){x.fillStyle=YL;x.fillText('$',rx+102,10)}else{const stop=p(t,A.num+.05+(r-1)*.13,.2);if(stop<=0){const off=(t*(1700+r*230))%240;for(let k=-1;k<=1;k++){x.fillStyle=hexa('#ffffff',.6);x.fillText(glyph[(Math.floor(t*(1700+r*230)/240)-k+r*3+100)%10],rx+102,k*240+off-0)}}else{x.fillStyle='#fff';x.fillText('?',rx+102,10+(1-eb(stop))*-200)}}x.restore()}x.restore();
+// glossy metaball liquid (scene area -180..1260 x -300..2260)
+const MS=3.2,MW=450,MH=800,MC=document.createElement('canvas');MC.width=MW;MC.height=MH;
+const MX=MC.getContext('2d'),MI=MX.createImageData(MW,MH),MF=new Float32Array(MW*MH);
+function liquidDraw(balls,rgb,a=1,glow='#50e3c2'){if(a<=0)return;MF.fill(0);
+  for(const[bx,by,br]of balls){if(br<2)continue;const cx=(bx+180)/MS,cy=(by+300)/MS,R_=br*2/MS,i0=Math.max(0,Math.floor(cx-R_)),i1=Math.min(MW-1,Math.ceil(cx+R_)),j0=Math.max(0,Math.floor(cy-R_)),j1=Math.min(MH-1,Math.ceil(cy+R_)),iR=1/(R_*R_);
+    for(let j=j0;j<=j1;j++){const dy=(j-cy)*(j-cy);for(let i=i0;i<=i1;i++){const q=1-((i-cx)*(i-cx)+dy)*iR;if(q>0)MF[j*MW+i]+=q*q}}}
+  const d=MI.data,TH=.5625;for(let j=1;j<MH-1;j++)for(let i=1;i<MW-1;i++){const k=j*MW+i,f=MF[k],o=k*4;const al=(f-TH+.04)/.08;if(al<=0){d[o+3]=0;continue}
+    const gx=MF[k+1]-MF[k-1],gy=MF[k+MW]-MF[k-MW];const rim=Math.max(0,1-(f-TH)*3.2);const lit=(gx+gy)*7;const dep=Math.min(1,(f-TH)*.9);
+    const sh=1.05-dep*.42;let r=rgb[0]*sh,g=rgb[1]*sh,b=rgb[2]*sh;const hl=Math.max(0,lit)*rim*.95+rim*rim*.22;r+=(255-r)*Math.min(1,hl);g+=(255-g)*Math.min(1,hl);b+=(255-b)*Math.min(1,hl);const sd=Math.max(0,-lit)*.55;r*=1-Math.min(.55,sd);g*=1-Math.min(.55,sd);b*=1-Math.min(.55,sd);
+    d[o]=r;d[o+1]=g;d[o+2]=b;d[o+3]=255*Math.min(1,al)}
+  MX.putImageData(MI,0,0);x.save();x.globalAlpha=cl(a);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';gl(glow,40);x.drawImage(MC,-180,-300,MW*MS,MH*MS);x.restore()}
+const MINT=[56,214,180],BLOOD=[190,30,55];
+const GL=document.createElement('canvas');GL.width=1080;GL.height=460;
+function liquidText(txt_,cy,level,t,a=1){if(a<=0)return;const g=GL.getContext('2d');g.globalCompositeOperation='source-over';g.clearRect(0,0,1080,460);g.font='330px Anton';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';g.fillText(txt_,540,240);
+  g.globalCompositeOperation='source-in';g.fillStyle='#0f2a26';g.fillRect(0,0,1080,460);g.globalCompositeOperation='source-atop';
+  const base=lerp(430,95,level);for(const[off,col,amp]of[[2.2,'#1d8f78',26],[0,'#50e3c2',20]]){g.fillStyle=col;g.beginPath();g.moveTo(0,460);for(let X=0;X<=1080;X+=15)g.lineTo(X,base+off*8+Math.sin(X*.016+t*6+off)*amp+Math.sin(X*.041-t*9+off)*amp*.4);g.lineTo(1080,460);g.fill()}
+  for(let i=0;i<26;i++){const u=(t*(.5+R(i)*.6)+R(i+3))%1,by=lerp(450,base+25,u);g.strokeStyle='rgba(255,255,255,.75)';g.lineWidth=3;g.beginPath();g.arc(120+R(i+9)*840+Math.sin(t*4+i)*8,by,4+R(i+5)*9,0,7);g.stroke()}
+  g.globalCompositeOperation='source-over';
+  x.save();x.globalAlpha=cl(a);gl(HC,40);x.drawImage(GL,0,cy-240);x.shadowBlur=0;x.font='330px Anton';x.textAlign='center';x.textBaseline='middle';x.strokeStyle='#bffff0';x.lineWidth=7;x.strokeText(txt_,540,cy);x.restore()}
+function pathAt(P,u){const n=(P.length-1)*cl(u),i=Math.min(P.length-2,Math.floor(n)),f=n-i;return[lerp(P[i][0],P[i+1][0],f),lerp(P[i][1],P[i+1][1],f)]}
+function K4(t){bg(t,HC);const q4=eio(p(t,A.this2-.3,.55));
+  // slow background droplets rising and falling
+  for(let i=0;i<16;i++){const u=(t*(.12+R(i)*.2)+R(i+2))%1;drop(R(i+5)*1240-80,lerp(-250,2100,u),8+R(i+7)*18,HC,.28)}
+  if(t<A.bear+.05){// droplets pour in and merge into the logo shape
+    const m=eio(p(t,B4,.62)),melt=ei(p(t,A.bear-.3,.4));const w=Math.sin(t*7);
+    const target=[[-215,0,128],[-150,25,105],[-75,5,66],[0,0,55],[75,-5,80],[165,-20,150],[220,25,140]];
+    const balls=target.map(([dx,dy,r],i)=>{const sx=CX+(i%2?1:-1)*(520+R(i)*200),sy=-220+R(i+3)*500+(i>3?1300:0);return[lerp(sx,CX+dx,m)+Math.sin(t*6+i)*9,lerp(sy,850+dy,m)+Math.cos(t*5+i*2)*9+melt*(500+R(i)*400),r*(1+.07*Math.sin(t*8+i))]});
+    for(let i=0;i<14;i++){const a=i/14*TAU+t*2.4,rd=lerp(720,330,m)+Math.sin(t*5+i)*60;balls.push([CX+Math.cos(a)*rd,850+Math.sin(a)*rd*.62+melt*700,26+R(i)*30])}
+    for(let i=0;i<9;i++){const u=(t*1.1+i/9)%1;balls.push([CX-360+i*90,-260+u*u*900,34*(1-u*.5)]);balls.push([CX-360+i*90,-290,62+w*8])}
+    liquidDraw(balls,MINT);const em=eb(p(t,B4+.5,.45));coin3('hype',CX,850+Math.sin(t*4)*10,215*em*(1-melt),(1-eo(p(t,B4+.5,.7)))*9,HC);shock(CX,850,p(t,B4+.55,.6),'#bffff0',700);slam('HYPERLIQUID',420,170,HC,t,B4+.2)}
+  else if(q4<1){const hp_=eio(p(t,A.bear+.2,A.hun-A.bear-.15));x.save();x.globalAlpha=1-q4;
+    // red market liquid draining away
+    const dr=eio(p(t,A.bear-.05,A.hun-A.bear+.2));const lv=lerp(980,1700,dr);
+    water(t,lv,36,'#5c0a18',.9,1.7,.8);water(t,lv+45,28,'#a3142c',.85,0);
+    const red=[];for(let i=0;i<12;i++){const u=(t*.75+R(i))%1;red.push([R(i+4)*1100-10,lv+30+u*u*600,34*(1-u*.4)])}liquidDraw(red,BLOOD,1-q4,NO);
+    // mint jet shooting up
+    const balls=[];for(let i=0;i<=70;i++){const u=i/70;if(u>hp_)break;const[px,py]=pathAt(HY,u);balls.push([px+Math.sin(t*9-i*.45)*5,py+Math.cos(t*8-i*.5)*7,24+14*u+7*Math.sin(t*11-i*.6)])}
+    const[hx,hy]=pathAt(HY,hp_);balls.push([hx,hy,92+10*Math.sin(t*10)]);
+    for(let i=0;i<22;i++){const u=(t*1.3+R(i+11))%1;const[px,py]=pathAt(HY,hp_*R(i+20));balls.push([px+(R(i)-.5)*60,py+30+u*u*420,20*(1-u)+5])}
+    for(let i=0;i<12;i++)balls.push([i*150-240,1890+Math.sin(t*4+i)*30,150]);
+    const sp=p(t,A.hun-.05,.9);if(sp>0&&sp<1)for(let i=0;i<24;i++){const a=i/24*TAU+R(i)*.3,v=eo(sp)*(230+R(i+2)*260);balls.push([990+Math.cos(a)*v,690+Math.sin(a)*v+520*sp*sp,40*(1-sp)+7])}
+    liquidDraw(balls,MINT,1-q4);
+    coin3('hype',hx,hy,70,Math.sin(t*4)*.45,HC,1-q4);x.restore();
+    if(t<A.hun-.15)slam('BEAR MARKET',420,170,NO,t,A.bear-.1,CX,1-q4);else{slam('$98',470,330,'#fff',t,A.hun-.1,CX,1-q4);slam('ALL TIME HIGH',690,100,HC,t,A.hun+.1,CX,1-q4);shock(990,690,p(t,A.hun,.7),'#fff',500)}}
+  if(q4>0){// "$???" fills up with liquid
+    const fill=eio(p(t,A.this2-.05,A.num-A.this2+.45));const z=eb(p(t,A.this2-.2,.55));
+    const balls=[];for(let i=0;i<8;i++){const u=(t*1.5+i/8)%1;balls.push([CX+Math.sin(t*3)*16,700+u*u*420,34-u*10]);}balls.push([CX,690,72+8*Math.sin(t*9)]);
+    for(let i=0;i<12;i++){balls.push([i*150-280,1900-fill*170+Math.sin(t*4+i*1.4)*40,155])}
+    for(let i=0;i<14;i++){const u=(t*(.5+R(i)*.4)+R(i+6))%1;balls.push([R(i+8)*1100-10,1800-fill*170-u*420,18+30*(1-u)])}
+    liquidDraw(balls,MINT,q4);
+    coin3('hype',CX,670+Math.sin(t*3)*10,140*z,Math.sin(t*2.4)*.55,HC);
+    x.save();x.translate(CX,1130);x.scale(z*(1+.04*Math.sin(Math.PI*p(t,A.num,.4))),z);x.translate(-CX,-1130);liquidText('$???',1130,fill,t,q4);x.restore();
     slam('YOUR NUMBER?',420,170,YL,t,A.this2-.05);
-    for(let i=0;i<7;i++){const u=(t*.7+i/7)%1;T('?',1700-u*500,60+R(i)*60,HC,Math.sin(u*Math.PI)*.8*p(t,A.num,.3),1,Math.sin(t*3+i)*.3,100+R(i+4)*880)}
-    shock(CX,1110,p(t,A.num+.1,.7),YL,750)}
+    const sp=p(t,A.num+.1,.9);if(sp>0&&sp<1){const b=[];for(let i=0;i<26;i++){const a=-Math.PI*(i/25),v=eo(sp)*(430+R(i)*200);b.push([CX+Math.cos(a)*v*1.2,1030+Math.sin(a)*v+700*sp*sp,34*(1-sp)+8])}liquidDraw(b,MINT)}
+    shock(CX,1130,p(t,A.num+.1,.7),'#bffff0',750)}
   vignette()}
 // ---------- K5 xrp circus
 function wig(cx,cy,r,t,q){if(q<=0)return;const cols=['#ff2d55','#ff9500','#ffd60a','#34c759','#0a84ff','#bf5af2'];x.save();x.translate(cx,cy);const wob=Math.sin(t*9)*.03+Math.sin(Math.max(0,t-WIG-.25)*22)*.14*Math.exp(-Math.max(0,t-WIG-.25)*4);x.rotate(wob);
