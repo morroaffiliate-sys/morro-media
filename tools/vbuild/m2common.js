@@ -1,0 +1,15 @@
+// shared helpers batch Dec 6
+const YL='#ffd60a',BTCC='#f7931a';
+function candleArr(n,seed,start,drift,vol){const out=[];let pr=start;for(let i=0;i<n;i++){const d=(typeof drift==='function'?drift(i/n):drift)+(R(i*3+seed)-.5)*vol;const o=pr,c=pr+d;out.push([o,Math.max(o,c)+R(i+seed+7)*vol*.5,Math.min(o,c)-R(i+seed+11)*vol*.5,c]);pr=c}return out}
+function candles(arr,x0,dx,Y,prog,a=1,wd=.62){if(a<=0)return;const n=Math.min(arr.length,Math.ceil(arr.length*cl(prog)));x.save();x.globalAlpha=cl(a);for(let i=0;i<n;i++){const [o,h,l,c]=arr[i];const up=c>=o,col=up?YL:'#ffffff';const cx=x0+i*dx;const pop=i===n-1?eb(cl((prog*arr.length)-(n-1))):1;
+  gl(up?YL:'#ffffff',up?16:12);x.strokeStyle=col;x.lineWidth=Math.max(2,dx*.12);x.beginPath();x.moveTo(cx,Y(h));x.lineTo(cx,Y(l));x.stroke();x.fillStyle=col;const y1=Y(Math.max(o,c));const hh=Math.max(3,Math.abs(Y(o)-Y(c)))*pop;x.fillRect(cx-dx*wd/2,y1,dx*wd,hh)}x.restore()}
+function level(y,col,lab,a,t,x0=40,x1=1040,size=58){if(a<=0)return;line(x0,y,x1,y,col,6,a,[26,18],-t*40);if(lab){x.save();x.globalAlpha=cl(a);x.font=size+'px Anton';x.textAlign='right';x.textBaseline='bottom';x.fillStyle=col;gl(col,24);x.fillText(lab,x1,y-12);x.restore()}}
+function zone(y0,y1,col,a,t){if(a<=0)return;x.save();x.globalAlpha=cl(a)*(.18+.06*Math.sin(t*4));x.fillStyle=col;x.fillRect(-60,y0,W+120,y1-y0);x.restore();line(-60,y0,W+60,y0,col,5,a*.8);line(-60,y1,W+60,y1,col,5,a*.8)}
+function candleLogo(cx,cy,s,a=1,t=0){if(a<=0)return;x.save();x.globalAlpha=cl(a);x.translate(cx,cy);x.scale(s,s);gl(YL,40+10*Math.sin(t*4));x.strokeStyle=YL;x.lineWidth=12;x.lineCap='round';x.beginPath();x.moveTo(0,-150);x.lineTo(0,150);x.stroke();x.fillStyle=YL;x.beginPath();x.roundRect(-50,-90,100,180,14);x.fill();x.restore()}
+function followEnd(t,t0,col=YL){const q=eb(p(t,t0,.6));if(q<=0)return;rays(CX,900,t,col,.35*q);ring(CX,900,230+12*Math.sin(t*5),0,1,col,8,q,40);candleLogo(CX,900,q*1.05,q,t);
+  for(let i=0;i<3;i++){const u=((t-t0)*.8+i/3)%1;ring(CX,900,230+u*260,0,1,col,4,(1-u)*.5*q,20)}
+  const hq=eb(p(t,t0+.25,.5));if(hq>0){x.save();x.translate(CX,1300);x.scale(hq,hq);T('@MORRO_CRYPTO',0,84,col,1,1,0,0);x.restore()}}
+function particles(t,col,a=.5,n=26){for(let i=0;i<n;i++){const u=(t*(.05+R(i)*.08)+R(i+5))%1;dot(R(i+9)*W+Math.sin(t+i)*30,lerp(1800,200,u),2+R(i+2)*5,col,a*Math.sin(u*Math.PI))}}
+function bigNum(s,y,size,col,t,t0,cx=CX){slam(s,y,size,col,t,t0,cx)}
+function pricetag(cx,cy,txt_,col,a,s=1){if(a<=0)return;x.save();x.globalAlpha=cl(a);x.translate(cx,cy);x.scale(s,s);x.font='78px Anton';const w=x.measureText(txt_).width+60;gl(col,30);x.fillStyle='#17171d';x.strokeStyle=col;x.lineWidth=6;x.beginPath();x.roundRect(-w/2,-58,w,116,26);x.fill();x.stroke();x.fillStyle=col;x.textAlign='center';x.textBaseline='middle';x.fillText(txt_,0,6);x.restore()}
+function meter(cx,cy,w,frac,col,a,lab){if(a<=0)return;x.save();x.globalAlpha=cl(a);x.fillStyle='#24242c';x.beginPath();x.roundRect(cx-w/2,cy-22,w,44,22);x.fill();gl(col,30);x.fillStyle=col;x.beginPath();x.roundRect(cx-w/2,cy-22,Math.max(44,w*cl(frac)),44,22);x.fill();x.restore();if(lab)T(lab,cy-50,56,col,a,1,0,cx)}

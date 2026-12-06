@@ -1,0 +1,11 @@
+exec(open('/tmp/vbuild/sfxhead.py').read())
+C=[(0,lowswoosh(),.24),(.2,beam(1.0),.12),(.3,ticks(1.2,10,2600),.14),(a('their'),glide(.8),.16),(a('target'),deephit(),.36),(a('target'),zap(),.16),
+(a('see')-.4,whip(),.18),(a('low'),ding(988),.2),(a('buy'),confirm(),.2),(a('below'),clink(800),.18),
+(a('so')-.3,flap(.6),.16),(a('everyone'),coinseq(5),.12),(a('pool'),liquid(),.2),
+(a('big')-.3,swell(1.4),.16),(a('big'),deephit(),.3),(a('fill'),bubbles(9,420),.16),(a('large'),chaching(),.22),
+(a('price')-.3,lowswoosh(),.18),(a('dips'),dive(.7),.22),(a('triggers'),shatter(),.32),(a('triggers')+.1,poof(),.18),(a('shoots')-.2,upriser(.9),.22),(a('up'),kick(),.3),
+(a('this')-.3,flash(),.18),(a('liquidity'),chimeimpact(),.26),(a('sweep'),sparkle2(1.0),.14),
+(a('but')-.3,tapestop(.5),.18),(a('careful'),alarmblip(),.12),(a('wait'),ticks(1.4,10,2200),.14),(a('close'),confirm(),.22),(a('if')-.3,whip(),.18),(a('stays'),wahfall(1.0),.2),(a('down'),thud(),.3),
+(a('patience')-.35,lowswoosh(),.18),(a('patience'),tickclock(1.2),.16),(a('pays'),chaching(),.2),
+(a('did')-.35,whip(),.18),(a('did'),kick(),.3),(a('tell'),bubbles(6,520),.16),(a('follow')-.25,chimeimpact(),.2),(a('follow'),outro(),.28)]
+exec(open('/tmp/vbuild/sfxtail.py').read())
