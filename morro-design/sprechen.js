@@ -25,10 +25,11 @@ const AUSDRUCK={
   traurig:{m:{mouthFrownLeft:.92,mouthFrownRight:.84,mouthShrugLower:.60},browInnerUp:1.55,browDown:.12,eyeSquint:.25,eyeBlinkLeft:.18,eyeBlinkRight:.18},
   wuetend:{m:{mouthFrown:.35,mouthLowerDown:.32},browDownLeft:1.1,browDownRight:1.05,noseSneer:.60,eyeSquint:.32,cheekSquint:.2},
   angst:{m:{mouthStretch:.42,mouthFrown:.25},browInnerUp:1.3,browOuterUp:.75,browDown:.15,eyeWide:1},
+  besorgt:{m:{mouthFrownLeft:.34,mouthFrownRight:.30,mouthShrugLower:.18},browInnerUp:.85,browDown:.22,eyeSquint:.12},
   lachen:{m:{mouthSmileLeft:1.05,mouthSmileRight:.95,mouthUpperUp:.38,mouthLowerDown:.12},cheekSquint:1.1,eyeSquint:.75,browOuterUp:.30,browInnerUp:.15},
   ueberrascht:{m:{mouthFunnel:.12},browInnerUp:.75,browOuterUp:1,eyeWide:1},
   lebhaft:{m:{mouthSmile:.15},browOuterUpLeft:.62,browOuterUpRight:.48,browInnerUp:.25,browDown:.12,eyeWide:.42,cheekSquint:.15}};
-const STIMMEN=['ruhig','froh','traurig','wuetend','angst'],WORT={ruhig:'ruhig',froh:'fröhlich',traurig:'traurig',wuetend:'wütend',angst:'ängstlich oder überrascht',lebhaft:'lebhaft',lachen:'lacht',ueberrascht:'überrascht'};
+const STIMMEN=['ruhig','froh','traurig','wuetend','angst'],WORT={ruhig:'ruhig',froh:'fröhlich',traurig:'traurig',wuetend:'wütend',angst:'ängstlich oder überrascht',lebhaft:'lebhaft',lachen:'lacht',besorgt:'ernst',ueberrascht:'überrascht'};
 // Vorsicht: ein falsches wütendes Gesicht stört mehr als ein ausbleibendes
 const GEWICHT=[1,1.1,.9,.7,1];
 // Lachen: kleines Rechenmodell über Laute, Lautstärketakt (3 bis 6,5 je Sekunde) und Tonhöhe
@@ -39,8 +40,8 @@ const VIS=['aa','E','I','O','U','PP','SS','TH','DD','FF','kk','nn','RR','CH','si
 const AUCH={mouthStretch:['mouthSmileLeft','mouthSmileRight'],mouthUpperUp:['mouthUpperUpLeft','mouthUpperUpRight'],tongueUp:[]};
 
 export class Sprechen{
-  constructor(){this.teile=[];this.kann=false;this.modus='aus';this.fehler='';this.puffer=this.blob=null;this.name='';this.uhr=()=>performance.now();this.w={};this.ziel=new Float32Array(17);this.laut=0;this.stand=0;this.blink=2.5;this.zeit=0;this.wurzel=null;this.nick=0;this.betont=0;this.sicher=.42;this.hoch=-90;this.tief=0;this.rede=0;this.zusatz={};this.neigung=null;this.wach=false;this.mimik=1;this.stark={froh:0,traurig:0,wuetend:0,angst:0,lebhaft:0,lachen:0,ueberrascht:0};this.stille()}
-  stille(){this.sl=[0,-1.5,-1.5,-1.5,-1.5];this.halt=0;this.ton=null;this.still=0;this.erregt=0;this.schlag=this.stoss=0;this.stossBis=this.stossAb=0;this.soll={froh:0,traurig:0,wuetend:0,angst:0,lebhaft:0,lachen:0,ueberrascht:0};this.le=new Float64Array(32);this.lp=new Float32Array(17);this.ll=0;this.ln=0;this.lach=0;this.mittel=.5;this.staun=0}
+  constructor(){this.teile=[];this.kann=false;this.modus='aus';this.fehler='';this.puffer=this.blob=null;this.name='';this.uhr=()=>performance.now();this.w={};this.ziel=new Float32Array(17);this.laut=0;this.stand=0;this.blink=2.5;this.zeit=0;this.wurzel=null;this.nick=0;this.betont=0;this.sicher=.42;this.hoch=-90;this.tief=0;this.rede=0;this.zusatz={};this.neigung=null;this.wach=false;this.mimik=1;this.stark={froh:0,traurig:0,wuetend:0,angst:0,lebhaft:0,lachen:0,ueberrascht:0,besorgt:0};this.stille()}
+  stille(){this.sl=[0,-1.5,-1.5,-1.5,-1.5];this.halt=0;this.ton=null;this.still=0;this.erregt=0;this.schlag=this.stoss=0;this.stossBis=this.stossAb=0;this.soll={froh:0,traurig:0,wuetend:0,angst:0,lebhaft:0,lachen:0,ueberrascht:0,besorgt:0};this.le=new Float64Array(32);this.lp=new Float32Array(17);this.ll=0;this.ln=0;this.lach=0;this.mittel=.5;this.staun=0}
   // erkannte Stimmung als Wort, zum Anzeigen
   get stimmung(){let n='ruhig',m=.25;for(const k in this.stark)if(this.stark[k]>m){m=this.stark[k];n=k}return this.modus==='aus'?'':WORT[n]}
   modell(scene,half){
@@ -64,7 +65,7 @@ export class Sprechen{
   lachend(d){const e=this.le,L=LACH,p=d.p,l=d.laut,t=this.ton,A=.016,x=this.ln++/100*2*Math.PI;let k=0,dp=0;const nimm=v=>{e[k]+=A*(v-e[k]);k++};for(let i=0;i<17;i++){dp+=Math.abs(p[i]-this.lp[i]);this.lp[i]=p[i]}
     for(let i=0;i<17;i++)nimm(p[i]);nimm(l);nimm(l*l);nimm(dp);nimm(Math.abs(l-this.ll));nimm(t?.stimme?1:0);nimm(t?.stimme?t.hoch:0);nimm(t?t.kraft:0);for(const f of TAKT)nimm(l*Math.cos(f*x));for(const f of TAKT)nimm(l*Math.sin(f*x));this.ll=l;
     const s=Math.max(e[18]-e[17]*e[17],0),n=Math.sqrt(s+.01);let z=L.b;for(let i=0;i<28;i++){const v=i<18?e[i]:i===18?Math.sqrt(s):i<24?e[i]:Math.hypot(e[i],e[i+4])/n;z+=L.w[i]*clamp((v-L.mu[i])/L.sd[i],-4,4)}
-    const q=this.ln>60&&e[17]>.12?1/(1+Math.exp(-z)):0;this.lach+=((q>.80+(this.soll.lachen>.4?-.2:0)?1:0)-this.lach)*.02;this.soll.lachen=step(this.lach,.42,.72)}
+    const q=this.ln>60&&e[17]>.12?1/(1+Math.exp(-z)):0;this.lach+=((q>(+globalThis.LQ||.93)-(this.soll.lachen>.4?.2:0)?1:0)-this.lach)*.02;this.soll.lachen=step(this.lach,.62,.85)}
   // Tonlage -> Stimmung, 50 Mal je Sekunde: über eine gute halbe Sekunde gemittelt, gezeigt wird nur die stärkste, wütend erst bei deutlichem Vorsprung
   lage(t){
     this.ton=t;if(!t.spricht){if(++this.still>75)for(let i=0;i<5;i++)this.sl[i]+=((i?-1.5:0)-this.sl[i])*.008}
@@ -114,7 +115,7 @@ export class Sprechen{
     if(an||this.wach){
       this.blink-=dt;if(this.blink<-.22)this.blink=Math.random()<.14?.12:1.8+Math.random()*3.6;const b=this.blink<0?Math.min(1,-this.blink/.07)*(1-clamp((-this.blink-.10)/.12)):0;z.eyeBlinkLeft=z.eyeBlinkRight=b;this.lid=b}
     // Betonung hebt Brauen und Lider kurz an, die Stimmung liegt weich darunter
-    const G=this.stark,da=an&&this.ton&&jetzt-(this.gehoert||0)<1500;this.soll.ueberrascht=jetzt<(this.staun||0)?.85:0;for(const k in G){const t=da?this.soll[k]*this.mimik*(k==='lachen'||k==='ueberrascht'?1:1-.75*this.soll.lachen):0,flott=k==='ueberrascht'?.09:k==='lachen'?.2:.3;G[k]+=(t-G[k])*(1-Math.exp(-dt/(t>G[k]?flott:k==='ueberrascht'?.5:.8)));if(G[k]<.001)G[k]=0}
+    const G=this.stark,da=an&&this.ton&&jetzt-(this.gehoert||0)<1500;for(const k in G){const t=k==='besorgt'?(an||this.wach?this.mimik*(1-(da?this.soll.lachen:0)):0):k==='lachen'&&da?this.soll.lachen*this.mimik:0,flott=k==='ueberrascht'?.09:k==='lachen'?.2:.5;G[k]+=(t-G[k])*(1-Math.exp(-dt/(t>G[k]?flott:k==='ueberrascht'?.5:.8)));if(G[k]<.001)G[k]=0}
     const st=an&&jetzt<this.stossBis?this.stoss:0;this.schlag+=(st-this.schlag)*(1-Math.exp(-dt/(st>this.schlag?.07:.26)));
     if(an){this.betont+=((laut>.8?1:0)-this.betont)*(1-Math.exp(-dt*2.2));const h=this.schlag*(1-.7*G.wuetend);mix(z,'browInnerUp',h*.55+(this.ton?0:this.betont*.5));mix(z,'browOuterUp',h*.6);mix(z,'eyeWide',h*.28);mix(z,'browDown',this.schlag*.25*G.wuetend);mix(z,'cheekSquint',.12*(z.jawOpen||0))}else this.betont=0;
     const rund=clamp((z.mouthPucker||0)+(z.mouthFunnel||0)),frei=(1-.8*zu)*(1-.6*rund)*(1-.5*lz),n=this.zeit;let nr=0;
