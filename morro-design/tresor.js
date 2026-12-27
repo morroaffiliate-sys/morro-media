@@ -1,7 +1,7 @@
 // Lädt ein verschlüsseltes Modell und merkt sich Dateien auf der Brille
 const DB='morro-design';
 const db=()=>new Promise((ok,no)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore('d');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
-export async function merken(k,v){try{const d=await db();await new Promise((ok,no)=>{const t=d.transaction('d','readwrite');t.objectStore('d').put(v,k);t.oncomplete=ok;t.onerror=()=>no(t.error)});d.close()}catch(e){console.warn('merken',e)}}
+export async function merken(k,v){try{const d=await db();await new Promise((ok,no)=>{const t=d.transaction('d','readwrite');t.objectStore('d').put(v,k);t.oncomplete=ok;t.onerror=()=>no(t.error)});d.close();return true}catch(e){console.warn('merken',e);return false}}
 export async function holen(k){try{const d=await db();const v=await new Promise((ok,no)=>{const r=d.transaction('d').objectStore('d').get(k);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});d.close();return v}catch{return null}}
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 export async function plan(){try{const r=await fetch('daten/plan.json',{cache:'no-cache'});return r.ok?await r.json():null}catch{return null}}

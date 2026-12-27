@@ -24,21 +24,28 @@ let half=V(.12,.16,.13),orig=1,loaded=null;const mund=new Sprechen(),leben=new L
 const ktx=new KTX2Loader().setTranscoderPath('lib/basis/').detectSupport(renderer);
 const loader=new GLTFLoader().setKTX2Loader(ktx).setDRACOLoader(new DRACOLoader().setDecoderPath('lib/draco/')).setMeshoptDecoder(MeshoptDecoder);
 
-async function laden(file,remember=true){
-  say('Wird geladen …');$('start').disabled=true;
+// Mehrere Fassungen auf der Brille, zwischen denen man umschalten kann
+let liste=[],laedt='';const kurz=n=>n.replace(/\.(glb|gltf)$/i,'').replace(/^(modell|avatar)[ _-]*/i,'').replace(/\s*\(\d+\)$/,'').replace(/_/g,' ').trim()||n;
+function wahl(){const w=$('wahl');w.hidden=liste.length<2;w.replaceChildren(...liste.map(n=>{const b=document.createElement('button');b.textContent=kurz(n);b.setAttribute('aria-pressed',n===loaded);b.onclick=()=>wechseln(n);return b}))}
+async function wechseln(n){if(laedt||n===loaded)return;laedt=n;try{const d=await holen('m:'+n);if(!d?.blob)throw new Error('Diese Fassung ist nicht mehr gespeichert. Wähle die Datei noch einmal aus.');await laden(new File([d.blob],n),false,!!session)}catch(e){session?flash(e.message,6000):say(e.message,true)}laedt=''}
+async function ladenAlle(fs){fs=[...fs];if(fs.length>1){for(const n of liste)await merken('m:'+n,null);liste=[]}      // mehrere auf einmal: neuer Satz ersetzt den alten
+  for(let i=1;i<fs.length;i++){const f=fs[i];if(!/\.gl(b|tf)$/i.test(f.name))continue;say(`Datei ${i+1} von ${fs.length} wird gespeichert …`);if(!await merken('m:'+f.name,{name:f.name,blob:new Blob([await f.arrayBuffer()])})){say('Auf der Brille ist nicht genug Platz für alle Dateien.',true);break}if(!liste.includes(f.name))liste.push(f.name)}if(fs.length>1&&!liste.includes(fs[0].name))liste.unshift(fs[0].name);if(fs[0])await laden(fs[0])}
+async function laden(file,remember=true,bleib=false){
+  if(!bleib)say('Wird geladen …');if(!bleib)$('start').disabled=true;
   try{
     if(/\.(fbx|obj|usdz|stl|blend|zip)$/i.test(file.name||''))throw new Error('Das ist keine GLB-Datei. Die App braucht eine Datei mit der Endung .glb.');
     const buf=await file.arrayBuffer(),magic=new Uint8Array(buf,0,4);
     if(String.fromCharCode(...magic)!=='glTF'&&!/\.gltf$/i.test(file.name||''))throw new Error('Das ist keine GLB-Datei. Die App braucht eine Datei mit der Endung .glb.');
     if(!renderer.extensions.has('WEBGL_compressed_texture_astc')&&new TextDecoder().decode(new Uint8Array(buf,0,Math.min(buf.byteLength,200000))).includes('image/ktx2'))throw new Error('Diese Fassung ist nur für die Quest gemacht. Nimm auf diesem Gerät die normale GLB-Datei.');
-    const g=await loader.parseAsync(buf,'');await zeigen(g.scene);loaded=file.name||'Objekt';
+    const g=await loader.parseAsync(buf,'');await zeigen(g.scene,bleib);loaded=file.name||'Objekt';
     $('name').textContent=loaded.replace(/\.(glb|gltf)$/i,'').replace(/_/g,' ');
-    if(remember)await merken('datei',{name:loaded,blob:new Blob([buf])});
+    if(remember){const o=liste.findIndex(n=>kurz(n)===kurz(loaded));if(o>=0&&liste[o]!==loaded){merken('m:'+liste[o],null);liste.splice(o,1)}if(!liste.includes(loaded))liste.push(loaded);await merken('m:'+loaded,{name:loaded,blob:new Blob([buf])});await merken('liste',liste);await merken('datei',null)}
+    store('zuletzt',loaded);wahl();
     $('schloss').hidden=true;say(xrOk===false?'Zum Starten diese Seite im Browser der Quest öffnen.':'');
-  }catch(e){console.error(e);say(e.message||'Die Datei ließ sich nicht öffnen.',true)}
+  }catch(e){console.error(e);if(bleib)throw e;say(e.message||'Die Datei ließ sich nicht öffnen.',true)}
   $('start').disabled=!(loaded&&xrOk);
 }
-async function zeigen(s){
+async function zeigen(s,bleib){
   // zu große Bilder verkleinern, sonst stürzt der Quest-Browser ab
   const tex=new Set;let lit=false;s.traverse(o=>{if(!o.isMesh)return;o.frustumCulled=false;for(const m of[o.material].flat()){if(!m.isMeshBasicMaterial)lit=true;for(const k in m)if(m[k]?.isTexture)tex.add(m[k])}});
   for(const t of tex){t.anisotropy=8;const i=t.image;if(!t.isCompressedTexture&&i?.width>4096){const f=4096/Math.max(i.width,i.height);t.image=await createImageBitmap(i,{resizeWidth:Math.round(i.width*f),resizeHeight:Math.round(i.height*f),resizeQuality:'high'});i.close?.();t.needsUpdate=true}}
@@ -46,7 +53,7 @@ async function zeigen(s){
   for(const c of obj.children.slice()){obj.remove(c);c.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of[o.material].flat()){for(const k in m)m[k]?.isTexture&&m[k].dispose();m.dispose()}}})}
   s.traverse(o=>{if(o.isMesh){const g=o.geometry,m=g.morphAttributes;g.morphAttributes={};g.computeBoundingBox();g.computeBoundingSphere();g.morphAttributes=m}});
   const b=new THREE.Box3().setFromObject(s),c=b.getCenter(V());half=b.getSize(V()).multiplyScalar(.5);const big=Math.max(half.x,half.y,half.z)*2||1;
-  orig=big>2.5||big<.04?.35/big:1;s.position.sub(c);obj.add(s);mund.modell(s,half);leben.modell(s,half);mund.wach=leben.kannBlick;$('sprechen').hidden=!mund.kann;knoepfe();world.compose(V(),Q(),ONE.clone().multiplyScalar(orig));
+  orig=big>2.5||big<.04?.35/big:1;s.position.sub(c);obj.add(s);mund.modell(s,half);leben.modell(s,half);mund.wach=leben.kannBlick;$('sprechen').hidden=!mund.kann;knoepfe();if(!bleib)world.compose(V(),Q(),ONE.clone().multiplyScalar(orig));
 }
 
 // ---------- Zustand im Raum
@@ -170,18 +177,19 @@ function view(){
   const note=h||{raum:'Greif es mit der Grifftaste oder mit zwei Fingern. Mit beiden Händen wird es größer und kleiner.',marker:marker.error||(on?'Greif das Modell und setz es genau an die richtige Stelle. Danach bewegt es sich mit.':'Das Modell bleibt stehen, bis die Brille den Marker wieder sieht.'),
     links:'Setz das Modell mit der anderen Hand an die richtige Stelle.',rechts:'Setz das Modell mit der anderen Hand an die richtige Stelle.'}[mode];
   const b=(id,label,o)=>({id,label,...o}),rows=[{head:'Festhängen'},{items:[b('raum','Im Raum',{on:mode==='raum'}),b('marker','Am Marker',{on:mode==='marker'})]},{items:[b('links','Controller links',{on:mode==='links',size:38}),b('rechts','Controller rechts',{on:mode==='rechts',size:38})]},
-    {head:'Größe'},{items:[b('kleiner','–',{size:64,w:.6}),b('x',pct+' %',{plain:true,size:50}),b('groesser','+',{size:60,w:.6}),b('original','Original',{w:1.1})]},{h:20,items:[]},{items:[b('holen','Zu mir holen'),b('gerade','Gerade stellen')]}];
+    {head:'Größe'},{items:[b('kleiner','–',{size:64,w:.6}),b('x',pct+' %',{plain:true,size:50}),b('groesser','+',{size:60,w:.6}),b('original','Normal',{w:1.1})]},{h:20,items:[]},{items:[b('holen','Zu mir holen'),b('gerade','Gerade stellen')]}];
   if(mode==='marker')rows.push({items:[b('neuplatz','Über den Marker',{size:38}),b('messen','Neu einmessen',{size:38})]});
   const spielt=mund.modus==='datei'||mund.modus==='film';
   if(mund.kann)rows.splice(3,0,{head:mund.modus==='mikro'||mund.modus==='tab'?({nichts:'Sprechen: hört nichts, mach es lauter',Sprache:'Sprechen: hört Sprache','Geräusche':'Sprechen: hört nur Geräusche'})[mund.hoert()]:'Sprechen'},{items:[b('stumm','Aus',{on:mund.modus==='aus',w:.7}),mund.modus==='tab'?b('tab','Anderer Tab',{on:true,w:1.1,size:38}):b('mikro','Mikrofon',{on:mund.modus==='mikro',w:1.1}),b('datei',spielt?'Stoppen':film.src?'Video':'Aufnahme',{on:spielt,w:1.1})]});
   rows.splice(mund.kann?5:3,0,{head:'Reaktionen'},{items:[...(leben.kannBlick?[b('blick','Blickkontakt',{on:leben.blickAn})]:[]),b('fuehlen','Berührung',{on:leben.fuehlAn})]});
+  if(liste.length>1){const z=liste.slice(0,6),r=[{head:laedt?kurz(laedt)+' wird geladen …':'Design'}];for(let i=0;i<z.length;i+=z.length===4?2:3)r.push({items:z.slice(i,i+(z.length===4?2:3)).map((n,k)=>b('m'+(i+k),kurz(n).slice(0,16),{on:n===(laedt||loaded),size:38}))});rows.splice(mund.kann?7:5,0,...r)}
   rows.push({items:[b('zu','Menü zuklappen'),b('ende','Beenden',{red:true})]});return{title,note,rows};
 }
 function placePanel(){const a=inFront(.72),r=V(1,0,0).applyQuaternion(Q().setFromAxisAngle(UP,a.yaw));panel.mesh.position.copy(a.p).addScaledVector(r,-.34);panel.mesh.position.y=head.p.y-.16;faceMe(panel.mesh)}
 function placePuck(now){const a=inFront(.6);const t=a.p.clone();t.y=head.p.y-.36;if(now||puck.mesh.position.distanceTo(t)>.55)puck.target=t;if(now)puck.mesh.position.copy(t)}
 const faceMe=m=>{m.lookAt(head.p);m.updateMatrixWorld()};
 let clicked=0;
-function click(id,h){if(performance.now()-clicked<180)return;clicked=performance.now();buzz(h.src,.7,25);act[id]?.()}
+function click(id,h){if(performance.now()-clicked<180)return;clicked=performance.now();buzz(h.src,.7,25);/^m\d$/.test(id)?wechseln(liste[+id[1]]):act[id]?.()}
 
 // ---------- jede Bildwiederholung
 const tmp=M();
@@ -224,7 +232,7 @@ function down(src,kind){
 }
 // Fingerspitzen und Controllerspitzen, die das Modell berühren können
 function tasten(){const r=[];let n=0;for(const h of hands.values()){n++;if(!h.ok||h.grab||locked(h))continue;const id=h.src.handedness+(h.src.hand?'h':'c');
-  if(h.finger)for(const i of SPITZEN){const j=h.finger[i];if(j)r.push({id:id+i,p:j.p,r:Math.min(j.r,.009)})}else if(!h.src.hand)r.push({id,p:h.ray.o,r:.012,puls:(a,ms)=>buzz(h.src,a,ms)})}return r}
+  if(h.finger)for(const i of SPITZEN){const j=h.finger[i];if(j)r.push({id:id+i,p:j.p,b:h.finger[i-2]?.p,r:Math.min(j.r,.009)})}else if(!h.src.hand)r.push({id,p:h.ray.o,b:h.ray.o.clone().addScaledVector(h.ray.d,-.06),r:.011,puls:(a,ms)=>buzz(h.src,a,ms)})}return r}
 const up=(src,kind)=>{const h=hands.get(src);if(h?.grab&&h.kind===kind)endGrab(h)};
 let slow=0;
 renderer.setAnimationLoop((time,frame)=>{
@@ -298,10 +306,10 @@ function filmLaden(blob,name){if(film.src){mund.aus();URL.revokeObjectURL(film.s
 $('ton').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const name=f.name.replace(/\.[^.]+$/,'');try{say('');
   if(f.type.startsWith('video')||/\.(mp4|m4v|mov|webm)$/i.test(f.name)){filmLaden(f,name);merken('film',{name:f.name,blob:f}).catch(()=>{});merken('ton',null).catch(()=>{});await act.datei();if(mund.fehler)say(mund.fehler,true)}
   else{mund.aus();film.removeAttribute('src');await mund.laden(f,name);merken('ton',{name:f.name,blob:f}).catch(()=>{});merken('film',null).catch(()=>{});await mund.abspielen()}}catch(x){say(x.message,true)}knoepfe()};
-$('datei').onchange=e=>{const f=e.target.files[0];if(f)laden(f);e.target.value=''};
+$('datei').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)ladenAlle(f)};
 // Tab gewechselt, zum Beispiel zum Video: Mikrofon danach von selbst wieder an
 let pause=false;addEventListener('visibilitychange',async()=>{if(session)return;if(document.hidden){pause||=mund.modus==='mikro';if(mund.modus!=='aus'&&mund.modus!=='tab')mund.aus()}else if(pause){pause=false;await act.mikro()}knoepfe()});
-addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)laden(f)});
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();if(e.dataTransfer.files.length)ladenAlle(e.dataTransfer.files)});
 
 // ---------- Start
 let P=null;leben.blickAn=read('blick')??true;leben.fuehlAn=read('fuehlen')??true;
@@ -313,9 +321,9 @@ async function entsperren(code){
 $('schloss').onsubmit=e=>{e.preventDefault();entsperren($('code').value)};
 (async()=>{
   try{xrOk=!!(navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar'))}catch{xrOk=false}
-  kamera();const vid=await holen('film');if(vid?.blob)filmLaden(vid.blob,vid.name.replace(/\.[^.]+$/,''));const ton=await holen('ton');if(ton?.blob){mund.blob=ton.blob;mund.name=ton.name.replace(/\.[^.]+$/,'')}const alt=await holen('datei');P=await plan();
-  if(alt?.blob)await laden(new File([alt.blob],alt.name),false);
+  kamera();const vid=await holen('film');if(vid?.blob)filmLaden(vid.blob,vid.name.replace(/\.[^.]+$/,''));const ton=await holen('ton');if(ton?.blob){mund.blob=ton.blob;mund.name=ton.name.replace(/\.[^.]+$/,'')}liste=await holen('liste')||[];let alt=await holen('datei');const neu=!!alt?.blob;if(!neu&&liste.length)alt=await holen('m:'+(liste.includes(read('zuletzt'))?read('zuletzt'):liste[0]));P=await plan();
+  if(alt?.blob)await laden(new File([alt.blob],alt.name),neu);
   else if(P){$('schloss').hidden=false;const c=location.hash.slice(1)||read('code');if(c)await entsperren(c)}
   if(!loaded&&!$('info').textContent)say(xrOk?'':'Den Raummodus gibt es nur im Browser der Quest.');
 })();
-self.app={get s(){return{session,mode,loaded,panelOpen,measuring,world:world.toArray(),marker,tracked,hands,panel,puck,head,half,orig,anchor,hint,mund,leben,maske,camera,renderer,scene,obj}},act,laden,V:THREE.Vector3};
+self.app={get s(){return{session,mode,loaded,panelOpen,measuring,world:world.toArray(),marker,tracked,hands,panel,puck,head,half,orig,anchor,hint,mund,leben,maske,camera,renderer,scene,obj}},act,laden,klick:click,V:THREE.Vector3};

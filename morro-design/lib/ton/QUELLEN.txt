@@ -2,3 +2,5 @@ netz.bin (für Aufnahmen) und netz_live.bin (fürs Mithören): eigene kleine neu
 Angelernt mit synthetischer Sprache aus den freien Piper-Stimmen thorsten, kerstin, karlsson, ramona, eva_k
 und en-us-libritts (LibriTTS, CC BY 4.0). Texte: Europarl. Piper: github.com/rhasspy/piper (MIT).
 Begleitmusik beim Anlernen: selbst am Rechner erzeugt.
+stimmung.bin: eigenes kleines Netz, das aus der Tonlage auf fünf Stimmungen schließt.
+Angelernt mit CREMA-D (Cao, Cooper, Keutmann, Gur, Nenkova, Verma 2014), Open Database License 1.0, github.com/CheyneyComputerScience/CREMA-D

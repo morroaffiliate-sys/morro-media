@@ -1,11 +1,22 @@
 // Blickkontakt und Berührung: Augen folgen, Haut gibt nach, Modell federt, deine Hand bleibt davor sichtbar
 import * as THREE from 'three';
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),ss=(x,a,b)=>{x=clamp((x-a)/(b-a));return x*x*(3-2*x)},NK=4;
-const VERT=`uniform vec4 uOrt[${NK}];uniform vec3 uDruck[${NK}];uniform float uWeit;varying vec3 vWelt;`,FRAG=`uniform vec4 uOrt[${NK}];uniform float uWeit;varying vec3 vWelt;`;
+// Lippen: wo der Finger durch die Lippenebene geht, weichen Ober- und Unterlippe bis an seinen Rand aus, Mundwinkel zur Seite, die Haut ringsum folgt weich
+const LIPPEN=`vec3 lippe(vec3 w,float anteil){vec3 q=(w-uLip.xyz)/uLip.w,re=cross(uHoch,uVorn);float x=dot(q,re),y=dot(q,uHoch),z=dot(q,uVorn);
+float nah=anteil*(1.-smoothstep(.040,.062,length(vec2(x,y*1.05))))*smoothstep(-.052,-.034,z);if(nah<=0.)return vec3(0.);
+float bg=max(1.-x*x/(.0232*.0232),0.),un=uRand.x*bg,ob=uRand.y*bg,du=0.,dob=0.;vec2 zu=vec2(0.);
+for(int i=0;i<2;i++){float g=uFin[i].w;if(g<=0.)continue;float r=uFin[i].z,dx=x-uFin[i].x,bf=max(1.-uFin[i].x*uFin[i].x/(.0232*.0232),0.),br=exp(-pow(dx*dx/(.0135*.0135),1.2));
+float a=uRand.x*bf-(uFin[i].y-r),b=uFin[i].y+r-uRand.y*bf;du=max(du,g*br*.0125*(1.-exp(-.5*(a+sqrt(a*a+1.2e-6))/.0105)));dob=max(dob,g*br*.0115*(1.-exp(-.5*(b+sqrt(b*b+1.2e-6))/.0095)));
+float s=sign(uFin[i].x),e=max(abs(uFin[i].x)+r-.0225,0.);vec2 c=vec2(x-s*.0225,y-uRand.x*.4);zu.x+=g*s*min(e,.012)*exp(-dot(c,c)/(.013*.013));
+vec2 f=vec2(dx,y-uFin[i].y);zu+=uZug[i].xy*exp(-dot(f,f)/(r*r*6.));}
+float ecke=smoothstep(0.,.62,bg);ecke=mix(ecke,sqrt(ecke),.5);float unten=1.-smoothstep(.45,.55,(y-un)/max(ob-un,1e-4));
+float dy=mix(dob*(1.-smoothstep(0.,.026,y-ob)),-du*(1.-smoothstep(0.,.030,un-y)),unten)*ecke;
+return (re*zu.x+uHoch*(dy+zu.y)+uVorn*.12*abs(dy))*nah*uLip.w;}`;
+const VERT=`uniform vec4 uOrt[${NK}];uniform vec3 uDruck[${NK}];uniform float uWeit;varying vec3 vWelt;uniform vec4 uFin[2];uniform vec2 uRand;uniform vec3 uZug[2];uniform vec4 uLip;uniform vec3 uHoch;uniform vec3 uVorn;`+LIPPEN,FRAG=`uniform vec4 uOrt[${NK}];uniform float uWeit;varying vec3 vWelt;`;
 
 export class Leben{
-  constructor(){this.blickAn=true;this.fuehlAn=true;this.da=false;this.g={uOrt:{value:Array.from({length:NK},()=>new THREE.Vector4(0,-99,0,0))},uDruck:{value:Array.from({length:NK},()=>V())},uWeit:{value:.016}};
-    this.auge={uBlick:{value:[new THREE.Vector2(),new THREE.Vector2()]},uPup:{value:1}};this.rot=V();this.dreh=V();this.w={};this.neig=V();this.ziel=V();this.sprung=0;this.weg=0;this.wegZiel=V();this.imMund=0;this.sperre=0;this.schuetteln=0;this.schreck=0;this.kontakte=[];this.spitzen=new Map;this.zeit=0;this.blick=[V(),V()];this.beruehrt=''}
+  constructor(){this.blickAn=true;this.fuehlAn=true;this.da=false;this.g={uOrt:{value:Array.from({length:NK},()=>new THREE.Vector4(0,-99,0,0))},uDruck:{value:Array.from({length:NK},()=>V())},uWeit:{value:.016},uFin:{value:[new THREE.Vector4(),new THREE.Vector4()]},uRand:{value:new THREE.Vector2()},uZug:{value:[V(),V()]},uLip:{value:new THREE.Vector4(0,-99,0,.03)},uHoch:{value:V(0,1,0)},uVorn:{value:V(0,0,1)}};
+    this.auge={uBlick:{value:[new THREE.Vector2(),new THREE.Vector2()]},uPup:{value:1}};this.rot=V();this.dreh=V();this.w={};this.neig=V();this.ziel=V();this.sprung=0;this.weg=0;this.wegZiel=V();this.sperre=0;this.schreck=0;this.kontakte=[];this.spitzen=new Map;this.zeit=0;this.blick=[V(),V()];this.beruehrt=''}
   modell(scene,half){
     this.wurzel=scene;this.half=half;this.da=true;this.info=null;let bild=null;const pts=[];scene.updateMatrixWorld(true);
     scene.traverse(o=>{if(o.userData?.morro)this.info=o.userData.morro;if(o.isMesh&&o.name==='Blick'){bild=o.material.map;o.visible=false}});
@@ -13,17 +24,17 @@ export class Leben{
     scene.traverse(o=>{if(!o.isMesh||!o.visible)return;const a=o.geometry.attributes.position,n=o.geometry.attributes.normal;if(!a)return;
       const zart=[o.material].flat().every(q=>q.transparent);m.multiplyMatrices(inv,o.matrixWorld);nm.getNormalMatrix(m);
       if(!zart&&n&&!/Mundinneres|Augen/.test(o.name)){const p=V(),q=V();for(let i=0;i<a.count;i++){p.fromBufferAttribute(a,i).applyMatrix4(m);const k=Math.round(p.x/zelle)+','+Math.round(p.y/zelle)+','+Math.round(p.z/zelle);if(voll.has(k))continue;voll.add(k);q.fromBufferAttribute(n,i).applyMatrix3(nm).normalize();pts.push(p.x,p.y,p.z,q.x,q.y,q.z)}}
-      for(const q of[o.material].flat())this.weich(q,/Augen/.test(o.name)&&bild&&this.info?bild:null)});
+      for(const q of[o.material].flat())this.weich(q,/Augen/.test(o.name)&&bild&&this.info?bild:null,/Mundinneres/.test(o.name)?'mund':/haar|Wimpern/i.test(o.name)&&zart?'haar':'')});
     this.punkte=new Float32Array(pts);this.rand=zelle*8;this.kante=zelle*6;this.gitter=new Map;for(let i=0;i<pts.length;i+=6){const k=this.fach(pts[i],pts[i+1],pts[i+2]);(this.gitter.get(k)||this.gitter.set(k,[]).get(k)).push(i)}
     this.grob=[];for(let i=0;i<pts.length;i+=6*14)this.grob.push(i);this.kannBlick=!!(bild&&this.info);if(bild){bild.anisotropy=8}
     this.mitte=scene.position.clone().negate()        // Mitte des Modells in seinen eigenen Koordinaten
   }
   // Material: gibt unter dem Finger nach und wird dort dunkler, Augen drehen sich
-  weich(q,bild){
-    if(q.userData.weich)return;q.userData.weich=true;const g=this.g,A=this.auge,I=this.info;q.customProgramCacheKey=()=>bild?'morro-auge':'morro-haut';
+  weich(q,bild,art){
+    if(q.userData.weich)return;q.userData.weich=true;const g=this.g,A=this.auge,I=this.info;q.customProgramCacheKey=()=>bild?'morro-auge':'morro-haut'+art;
     q.onBeforeCompile=s=>{
       Object.assign(s.uniforms,g);s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\n'+VERT+(bild?'varying vec3 vRoh;':'')).replace('#include <project_vertex>',`#include <project_vertex>
-        vec4 mWelt=modelMatrix*vec4(transformed,1.);${bild?'vRoh=position;':`vec3 nach=vec3(0.);for(int i=0;i<${NK};i++){float a=distance(mWelt.xyz,uOrt[i].xyz)/uWeit;nach+=uDruck[i]*exp(-a*a);}mvPosition.xyz+=(viewMatrix*vec4(nach,0.)).xyz;gl_Position=projectionMatrix*mvPosition;`}vWelt=mWelt.xyz;`);
+        vec4 mWelt=modelMatrix*vec4(transformed,1.);${bild?'vRoh=position;':`vec3 nach=vec3(0.);for(int i=0;i<${NK};i++){float a=distance(mWelt.xyz,uOrt[i].xyz)/uWeit;nach+=uDruck[i]*exp(-a*a);}${art==='haar'?'':art==='mund'?'vec2 tp=vMapUv*2048.;nach+=lippe(mWelt.xyz,step(1090.,tp.x)*step(1190.,tp.y)*step(tp.y,1410.)*(1.-smoothstep(1212.,1290.,tp.y)));':'nach+=lippe(mWelt.xyz,1.);'}mvPosition.xyz+=(viewMatrix*vec4(nach,0.)).xyz;gl_Position=projectionMatrix*mvPosition;`}vWelt=mWelt.xyz;`);
       let f=s.fragmentShader.replace('#include <common>','#include <common>\n'+FRAG+(bild?AUGE:''));
       if(bild){s.uniforms.uBild={value:bild};s.uniforms.uBlick=A.uBlick;s.uniforms.uPup=A.uPup;s.uniforms.uMitte={value:I.augen.map(a=>new THREE.Vector4(a.m[0],a.m[1],a.i[0],a.i[1]))};s.uniforms.uMass={value:V(I.k,I.y0,I.d0)}}
       s.fragmentShader=f.replace('#include <map_fragment>','#include <map_fragment>\n'+(bild?'diffuseColor.rgb=augeFarbe(diffuseColor.rgb);':'')+`float dkl=0.,wlb=0.;for(int i=0;i<${NK};i++){vec3 d=(vWelt-uOrt[i].xyz)/uWeit;float g=exp(-dot(d,d)*.9)*uOrt[i].w;dkl=max(dkl,g);wlb+=g*d.y;}diffuseColor.rgb*=vec3(1.-dkl*.62,1.-dkl,1.-dkl)*(1.-wlb*.55);`)};
@@ -40,28 +51,34 @@ export class Leben{
   // spitzen: [{id,p (Welt),r,src}], auge: Weltpunkt der Brille
   frame(dt,spitzen,auge,maßstab=1,ruhig=false){
     if(!this.da||!this.wurzel)return;const S=this.wurzel;S.updateWorldMatrix(true,false);const I=this.info,W={},m=maßstab,inv=S.matrixWorld.clone().invert(),K=this.kontakte;K.length=0;this.zeit+=dt;const T=this.zeit,mm=.001;let nah=null,nahD=1e9,mundNah=0,imMund=false,naseW=0,lidL=0,lidR=0,druck=V(),stoss=0;
-    this.g.uWeit.value=.0125*m;const neu=new Map;
+    this.g.uWeit.value=.0125*m;const neu=new Map,amMund=[];
     if(this.fuehlAn&&!ruhig)for(const s of spitzen){
-      const q=s.p.clone().applyMatrix4(inv),alt=this.spitzen.get(s.id),r=(s.r||.008)/m;let v=alt?q.distanceTo(alt.q)/Math.max(dt,.004):0;v=alt?alt.v+(v-alt.v)*.4:0;neu.set(s.id,{q,v,an:false});
+      const q=s.p.clone().applyMatrix4(inv),alt=this.spitzen.get(s.id),r=(s.r||.008)/m;let v=alt?q.distanceTo(alt.q)/Math.max(dt,.004):0;v=alt?alt.v+(v-alt.v)*.4:0;neu.set(s.id,{q,v,an:false,p:s.p.clone()});
       const h=this.haut(q);if(!h)continue;if(h.weit<nahD){nahD=h.weit;nah=s.p}
       if(I){                                    // Augen, Nase, Mund
-        const M=V(...I.mund),d=q.clone().sub(M);mundNah=Math.max(mundNah,1-ss(d.length(),20*mm,42*mm));if(Math.abs(d.x)<25*mm&&d.y<13*mm&&d.y>-26*mm&&d.z<-4*mm&&d.z>-75*mm)imMund=true;
+        const M=V(...I.mund),d=q.clone().sub(M),nahe=1-ss(d.length(),20*mm,42*mm);mundNah=Math.max(mundNah,nahe);const drin=Math.abs(d.x)<27*mm&&d.y<14*mm&&d.y>-32*mm&&d.z<-3*mm&&d.z>-75*mm;if(drin)imMund=true;
+        if(nahe>.12||drin)amMund.push({s,d,drin,r,weg:alt?s.p.clone().sub(alt.p):V(),nahe:drin?2:nahe});
         naseW=Math.max(naseW,1-ss(q.distanceTo(V(...I.nase)),13*mm,26*mm));const e=I.augen.map(a=>1-ss(q.distanceTo(V(...a.p)),19*mm,42*mm));lidR=Math.max(lidR,e[0],e[1]*.45);lidL=Math.max(lidL,e[1],e[0]*.45);
-        if(alt&&v>.75&&h.weit<.13&&q.distanceTo(V(...I.nase))<alt.q.distanceTo(V(...I.nase)))this.schreck=Math.max(this.schreck,clamp((v-.75)/1.2,.35,1))}
-      const tief=r-h.ab;if(h.weit>.05||tief<-.03)continue;const an=tief>0&&h.ab>-.045;
-      const wo=an?q.clone().addScaledVector(h.n,-h.ab):q;K.push({welt:wo.clone().applyMatrix4(S.matrixWorld),n:h.n.clone().transformDirection(S.matrixWorld),tief:an&&!imMund?Math.min(tief,.015)*(I?Math.min(...I.augen.map(a=>ss(q.distanceTo(V(...a.p)),20*mm,36*mm))):1):0,schatten:an?.40:.30*(1-ss(-tief,0,.025)),id:s.id});
-      if(an){neu.get(s.id).an=true;const F=h.n.clone().multiplyScalar(-Math.min(tief,.02)),arm=wo.clone().sub(this.mitte);arm.y+=this.half.y;druck.add(arm.cross(F));if(!alt?.an){stoss=Math.max(stoss,clamp(v/1.1,.12,1));s.puls?.(clamp(.25+v*.5,.25,.9),35)}else if(T-(this.pulsT||0)>.09&&tief>.003){this.pulsT=T;s.puls?.(clamp(tief*22,.05,.35),14)}}
+        if(alt&&v>.75&&nahe<.05&&h.weit<.13&&q.distanceTo(V(...I.nase))<alt.q.distanceTo(V(...I.nase)))this.schreck=Math.max(this.schreck,clamp((v-.75)/1.2,.35,1))}
+      const beiLippe=amMund.some(a=>a.s===s);const tief=r-h.ab;if(h.weit>.05||tief<-.03)continue;const an=tief>0&&h.ab>-.045;
+      const wo=an?q.clone().addScaledVector(h.n,-h.ab):q;K.push({welt:wo.clone().applyMatrix4(S.matrixWorld),n:h.n.clone().transformDirection(S.matrixWorld),tief:an&&!(beiLippe&&imMund)?Math.min(tief,beiLippe?.0035:.015)*(I?Math.min(...I.augen.map(a=>ss(q.distanceTo(V(...a.p)),20*mm,36*mm))):1):0,schatten:an?.40:.30*(1-ss(-tief,0,.025)),id:s.id});
+      if(an&&!beiLippe){neu.get(s.id).an=true;const F=h.n.clone().multiplyScalar(-Math.min(tief,.02)),arm=wo.clone().sub(this.mitte);arm.y+=this.half.y;druck.add(arm.cross(F));if(!alt?.an){stoss=Math.max(stoss,clamp(v/1.1,.12,1));s.puls?.(clamp(.25+v*.5,.25,.9),35)}else if(T-(this.pulsT||0)>.09&&tief>.003){this.pulsT=T;s.puls?.(clamp(tief*22,.05,.35),14)}}
     }
     this.spitzen=neu;K.sort((a,b)=>b.schatten+b.tief*40-a.schatten-a.tief*40);
     for(let i=0;i<NK;i++){const k=K[i],o=this.g.uOrt.value[i],d=this.g.uDruck.value[i];if(k){o.set(k.welt.x,k.welt.y,k.welt.z,k.schatten);d.copy(k.n).multiplyScalar(-k.tief*.92*m)}else{o.w*=Math.exp(-dt*18);d.multiplyScalar(Math.exp(-dt*16))}}
-    // Mund: vor dem Finger gehen die Lippen zu. Fasst man hinein, weicht das Modell zurück, schüttelt sich und macht den Mund wieder zu
-    if(imMund){this.imMund+=dt;this.sperre=.8}else{if(this.imMund>.06&&this.sperre>.75)this.schuetteln=1;this.imMund=Math.max(0,this.imMund-dt*3);this.sperre=Math.max(0,this.sperre-dt)}
-    const zuviel=ss(this.imMund,.03,.35);W.jawOpen=imMund?.30:0;W.mouthClose=imMund?0:Math.max(mundNah*.95,ss(this.sperre,0,.3)*.95);W.mouthUpperUp=0;
-    W.browInnerUp=Math.max(zuviel*.9,naseW*.35,this.schreck*.9);W.mouthUpperUp=Math.max(W.mouthUpperUp,naseW*.85);
-    this.schreck*=Math.exp(-dt*3.2);const zu=Math.max(ss(this.schreck,.25,.6),naseW*.30,ss(this.imMund,.02,.10)*(1-ss(this.imMund,.16,.26)));W.eyeBlinkLeft=Math.max(lidL,zu);W.eyeBlinkRight=Math.max(lidR,zu);
-    this.schuetteln*=Math.exp(-dt*1.7);if(this.schuetteln<.02)this.schuetteln=0;
+    // Mund: öffnet sich so weit wie nötig und bleibt offen, die Lippen legen sich um den Finger
+    amMund.sort((a,b)=>b.nahe-a.nahe);const g=this.g,F=g.uFin.value,M0=I?V(...I.mund):V();if(I){const M=M0.clone().applyMatrix4(S.matrixWorld);g.uLip.value.set(M.x,M.y,M.z,m);g.uHoch.value.set(0,1,0).transformDirection(S.matrixWorld);g.uVorn.value.set(0,0,1).transformDirection(S.matrixWorld);const o=this.offen||0;g.uRand.value.set(-.0012-o*.0235,.0014+o*.0014)}
+    let auf=0;for(let i=0;i<2;i++){const a=amMund[i],z=g.uZug.value[i],f=F[i];if(a){
+        const A=a.d,B=a.s.b?a.s.b.clone().applyMatrix4(inv).sub(M0):A.clone().add(V(0,0,.045)),t=Math.abs(B.z-A.z)>1e-4?clamp((.003-A.z)/(B.z-A.z)):0,x=A.x+(B.x-A.x)*t,y=A.y+(B.y-A.y)*t,an=a.drin&&A.z<-.004;
+        if(an){f.x=x;f.y=y;f.z=a.r*1.05}f.w+=((an?ss(-A.z,.004,.012):0)-f.w)*(1-Math.exp(-dt*20));
+        const fest=a.drin||A.z<a.r+3*mm,w=a.weg.clone().applyQuaternion(S.getWorldQuaternion(new THREE.Quaternion).invert()).divideScalar(m);if(fest)z.add(w.setZ(0).multiplyScalar(a.drin?.3:.7)).clampLength(0,.0055);z.multiplyScalar(Math.exp(-dt*(fest?1.1:8)));auf=Math.max(auf,a.drin?.26+clamp(-y/.03,0,1)*.24:a.nahe*.10)}
+      else{f.w*=Math.exp(-dt*12);if(f.w<.004)f.w=0;z.multiplyScalar(Math.exp(-dt*8))}}
+    if(amMund.length>1&&amMund[1].drin)auf=Math.min(.75,auf+Math.abs(amMund[0].d.y-amMund[1].d.y)*14+.06);
+    if(imMund)this.sperre=1.6;else this.sperre=Math.max(0,this.sperre-dt);this.offen=auf>=(this.offen||0)?(this.offen||0)+(auf-(this.offen||0))*(1-Math.exp(-dt*16)):Math.max(auf,(this.offen||0)*(this.sperre>0?1:Math.exp(-dt*2.2)));W.jawOpen=this.offen;W.mouthUpperUp=imMund?.22:0;
+    W.browInnerUp=Math.max(naseW*.35,this.schreck*.9);W.mouthUpperUp=Math.max(W.mouthUpperUp,naseW*.85);
+    this.schreck*=Math.exp(-dt*3.2);const zu=Math.max(ss(this.schreck,.25,.6),naseW*.30);W.eyeBlinkLeft=Math.max(lidL,zu);W.eyeBlinkRight=Math.max(lidR,zu);
     // Federung: Drehung um den unteren Rand
-    const n=Math.max(1,Math.ceil(dt/.004)),h=dt/n,w0=13.5,D=.42;const soll=V(this.wegZiel.x-zuviel*.21-this.schreck*.09,this.wegZiel.y+Math.sin(T*15)*.085*this.schuetteln,0),kraft=druck.multiplyScalar(2.1e4);kraft.clampLength(0,34);
+    const n=Math.max(1,Math.ceil(dt/.004)),h=dt/n,w0=13.5,D=.42;const soll=V(this.wegZiel.x-this.schreck*.09,this.wegZiel.y,0),kraft=druck.multiplyScalar(2.1e4);kraft.clampLength(0,34);
     if(stoss)this.dreh.addScaledVector(druck.clone().normalize(),stoss*.85);
     for(let i=0;i<n;i++){this.dreh.addScaledVector(this.rot.clone().sub(soll).multiplyScalar(-w0*w0).add(kraft).addScaledVector(this.dreh,-2*D*w0),h);this.rot.addScaledVector(this.dreh,h)}
     this.rot.clampLength(0,.3);
