@@ -16,8 +16,13 @@ const say=(t,bad)=>{$('info').textContent=t;$('info').classList.toggle('bad',!!b
 // ---------- Szene
 const renderer=new THREE.WebGLRenderer({canvas:$('bild'),antialias:true,alpha:true,powerPreference:'high-performance'});
 renderer.setClearColor(0,0);renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local-floor');renderer.xr.setFoveation(.3);
-// Schärfe im Raum: 1,2-fache Auflösung; ruckelt es, startet die App beim nächsten Mal mit weniger
-let schaerfe=1.2,langsam=0;try{schaerfe=Math.min(1.2,Math.max(1,JSON.parse(localStorage.getItem('morro-design/schaerfe'))||1.2))}catch{}renderer.xr.setFramebufferScaleFactor(schaerfe);
+// Schärfe im Raum: Bild größer anlegen, als das Display ist (1,0 wäre kleiner), und je nach Abstand und Tempo davon weniger nutzen
+const VOLL=1.5;let fein=1,grenze=1,ruckelt=0,ruhe=0;renderer.xr.setFramebufferScaleFactor(VOLL);
+function schaerfe(frame,dt){                          // nah volle Auflösung, weiter weg oder bei Rucklern weniger
+  const v=frame?.getViewerPose?.(renderer.xr.getReferenceSpace())?.views;if(!v)return;const s=world.getMaxScaleOnAxis()/orig,d=V().setFromMatrixPosition(world).distanceTo(head.p)-.1*s,nah=d<.6*s;
+  if(dt>.0175&&dt<.09){ruckelt+=dt;ruhe=0}else{ruckelt=Math.max(0,ruckelt-dt*.6);ruhe+=dt}
+  if(ruckelt>.6){ruckelt=0;grenze=Math.max(.6,grenze-.08)}else if(ruhe>12&&grenze<1){ruhe=4;grenze=Math.min(1,grenze+.04)}
+  const z=Math.min(grenze,nah?1:.8);if(Math.abs(z-fein)>.01){fein=z;renderer.xr.setFoveation(nah&&grenze>.85?0:.3)}for(const w of v)w.requestViewportScale?.(fein)}
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(28,1,.02,60);
 scene.add(new THREE.HemisphereLight(0xffffff,0xb9a79d,1.6));const sun=new THREE.DirectionalLight(0xffffff,1.4);sun.position.set(1,2,2);scene.add(sun);
 const obj=new THREE.Group();obj.matrixAutoUpdate=false;scene.add(obj);           // das, was man greift
@@ -238,7 +243,7 @@ function tasten(){const r=[];let n=0;for(const h of hands.values()){n++;if(!h.ok
 const up=(src,kind)=>{const h=hands.get(src);if(h?.grab&&h.kind===kind)endGrab(h)};
 let slow=0;
 renderer.setAnimationLoop((time,frame)=>{
-  const dt=Math.min(.1,(time-last)/1000||.011);last=time;if(session&&schaerfe>1){const zu=dt>.0175&&dt<.09;langsam=Math.max(0,langsam+(zu?dt:-dt*.5));if(langsam>8){langsam=0;schaerfe=Math.max(1,+(schaerfe-.1).toFixed(1));store('schaerfe',schaerfe)}}
+  const dt=Math.min(.1,(time-last)/1000||.011);last=time;if(session&&frame)try{schaerfe(frame,dt)}catch{}
   if(!frame||!session){flat(time);return}
   const vp=frame.getViewerPose(space);
   if(vp){head.m.fromArray(vp.transform.matrix);head.p.setFromMatrixPosition(head.m);head.q.setFromRotationMatrix(head.m)}
@@ -288,7 +293,8 @@ async function start(){
     session=s;s.addEventListener('end',()=>{session=null;space=null;marker.stop();measuring=false;for(const k of[...hands.keys()])dropInput(k);anchor=null;anchorM=null;mode='raum';$('start').disabled=false;renderer.setPixelRatio(1);$('bild').width=1;kamera()});
     for(const k of['select','squeeze']){s.addEventListener(k+'start',e=>down(e.inputSource,k));s.addEventListener(k+'end',e=>up(e.inputSource,k))}
     firstFrame=true;panelOpen=true;mode='raum';obj.visible=true;if(mund.kann&&mund.modus==='aus'&&read('sprechen')==='mikro')darfMikro().then(ok=>ok&&act.mikro());
-    await renderer.xr.setSession(s);space=renderer.xr.getReferenceSpace();space.addEventListener?.('reset',()=>marker.reset());
+    await renderer.xr.setSession(s);fein=0;grenze=1;ruckelt=ruhe=0;try{const l=renderer.xr.getBaseLayer();if(l&&'quality'in l)l.quality='graphics-optimized'}catch{}      // Schärfefilter der Brille
+    space=renderer.xr.getReferenceSpace();space.addEventListener?.('reset',()=>marker.reset());
     if(s.supportedFrameRates?.includes?.(72)||[...(s.supportedFrameRates||[])].includes(72))s.updateTargetFrameRate?.(72).catch(()=>{});
   }catch(e){console.error(e);say(e.name==='NotAllowedError'?'Die Brille hat den Start abgelehnt. Tippe noch einmal auf den Knopf.':'Der Raummodus ließ sich nicht starten: '+e.message,true);$('start').disabled=false}
 }
