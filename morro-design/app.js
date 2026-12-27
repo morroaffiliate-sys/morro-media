@@ -1,0 +1,286 @@
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {Panel,PEACH,RED} from './panel.js';
+import {Marker} from './marker.js';
+import {merken,holen,plan,oeffnen} from './tresor.js';
+
+const $=i=>document.getElementById(i),V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),Q=()=>new THREE.Quaternion(),M=()=>new THREE.Matrix4(),UP=V(0,1,0),ONE=V(1,1,1);
+const say=(t,bad)=>{$('info').textContent=t;$('info').classList.toggle('bad',!!bad)};
+
+// ---------- Szene
+const renderer=new THREE.WebGLRenderer({canvas:$('bild'),antialias:true,alpha:true,powerPreference:'high-performance'});
+renderer.setClearColor(0,0);renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local-floor');renderer.xr.setFoveation(.3);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(28,1,.02,60);
+scene.add(new THREE.HemisphereLight(0xffffff,0xb9a79d,1.6));const sun=new THREE.DirectionalLight(0xffffff,1.4);sun.position.set(1,2,2);scene.add(sun);
+const obj=new THREE.Group();obj.matrixAutoUpdate=false;scene.add(obj);           // das, was man greift
+let half=V(.12,.16,.13),orig=1,loaded=null;
+
+const ktx=new KTX2Loader().setTranscoderPath('lib/basis/').detectSupport(renderer);
+const loader=new GLTFLoader().setKTX2Loader(ktx).setDRACOLoader(new DRACOLoader().setDecoderPath('lib/draco/')).setMeshoptDecoder(MeshoptDecoder);
+
+async function laden(file,remember=true){
+  say('Wird geladen …');$('start').disabled=true;
+  try{
+    if(/\.(fbx|obj|usdz|stl|blend|zip)$/i.test(file.name||''))throw new Error('Das ist keine GLB-Datei. Die App braucht eine Datei mit der Endung .glb.');
+    const buf=await file.arrayBuffer(),magic=new Uint8Array(buf,0,4);
+    if(String.fromCharCode(...magic)!=='glTF'&&!/\.gltf$/i.test(file.name||''))throw new Error('Das ist keine GLB-Datei. Die App braucht eine Datei mit der Endung .glb.');
+    if(!renderer.extensions.has('WEBGL_compressed_texture_astc')&&new TextDecoder().decode(new Uint8Array(buf,0,Math.min(buf.byteLength,200000))).includes('image/ktx2'))throw new Error('Diese Fassung ist nur für die Quest gemacht. Nimm auf diesem Gerät die normale GLB-Datei.');
+    const g=await loader.parseAsync(buf,'');await zeigen(g.scene);loaded=file.name||'Objekt';
+    $('name').textContent=loaded.replace(/\.(glb|gltf)$/i,'').replace(/_/g,' ');
+    if(remember)await merken('datei',{name:loaded,blob:new Blob([buf])});
+    $('schloss').hidden=true;say(xrOk===false?'Zum Starten diese Seite im Browser der Quest öffnen.':'');
+  }catch(e){console.error(e);say(e.message||'Die Datei ließ sich nicht öffnen.',true)}
+  $('start').disabled=!(loaded&&xrOk);
+}
+async function zeigen(s){
+  // zu große Bilder verkleinern, sonst stürzt der Quest-Browser ab
+  const tex=new Set;let lit=false;s.traverse(o=>{if(!o.isMesh)return;o.frustumCulled=false;for(const m of[o.material].flat()){if(!m.isMeshBasicMaterial)lit=true;for(const k in m)if(m[k]?.isTexture)tex.add(m[k])}});
+  for(const t of tex){t.anisotropy=8;const i=t.image;if(!t.isCompressedTexture&&i?.width>4096){const f=4096/Math.max(i.width,i.height);t.image=await createImageBitmap(i,{resizeWidth:Math.round(i.width*f),resizeHeight:Math.round(i.height*f),resizeQuality:'high'});i.close?.();t.needsUpdate=true}}
+  if(lit&&!scene.environment){const p=new THREE.PMREMGenerator(renderer);scene.environment=p.fromScene(new RoomEnvironment(),.04).texture;p.dispose()}
+  for(const c of obj.children.slice()){obj.remove(c);c.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of[o.material].flat()){for(const k in m)m[k]?.isTexture&&m[k].dispose();m.dispose()}}})}
+  const b=new THREE.Box3().setFromObject(s),c=b.getCenter(V());half=b.getSize(V()).multiplyScalar(.5);const big=Math.max(half.x,half.y,half.z)*2||1;
+  orig=big>2.5||big<.04?.35/big:1;s.position.sub(c);obj.add(s);world.compose(V(),Q(),ONE.clone().multiplyScalar(orig));
+}
+
+// ---------- Zustand im Raum
+const world=M();                    // Lage des Modells im Raum
+let session=null,space=null,mode='raum',local=M(),last=0,hadParent=false,firstFrame=false,panelOpen=true,measuring=false,hint='',hintTill=0;
+const marker=new Marker($('video')),panel=new Panel();scene.add(panel.mesh);
+const puck=new Panel(.17);puck.mesh.renderOrder=51;scene.add(puck.mesh);
+const outline=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([V(-1,-1),V(1,-1),V(1,1),V(-1,1)]),new THREE.LineBasicMaterial({color:RED}));outline.matrixAutoUpdate=false;outline.visible=false;outline.frustumCulled=false;scene.add(outline);
+const hands=new Map();              // Eingabequelle -> Zustand
+const head={p:V(0,1.6,0),q:Q(),m:M()};
+const flash=(t,ms=4200)=>{hint=t;hintTill=performance.now()+ms};
+const store=(k,v)=>{try{localStorage.setItem('morro-design/'+k,JSON.stringify(v))}catch{}},read=k=>{try{return JSON.parse(localStorage.getItem('morro-design/'+k))}catch{return null}};
+
+function input(src){let h=hands.get(src);if(!h){h={src,ray:{o:V(),d:V(0,0,-1)},F:M(),p:V(),q:Q(),ok:false,grab:null,line:null,down:false};
+  h.line=new THREE.Mesh(new THREE.CylinderGeometry(.0012,.0012,1,6).translate(0,.5,0).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:PEACH,transparent:true,opacity:.75,depthTest:false}));h.line.renderOrder=60;h.line.frustumCulled=false;
+  h.dot=new THREE.Mesh(new THREE.SphereGeometry(.007,12,8),new THREE.MeshBasicMaterial({color:RED,depthTest:false}));h.dot.renderOrder=61;h.dot.frustumCulled=false;h.line.visible=h.dot.visible=false;scene.add(h.line,h.dot);hands.set(src,h)}return h}
+function dropInput(src){const h=hands.get(src);if(!h)return;endGrab(h);scene.remove(h.line,h.dot);hands.delete(src)}
+const lockedSide=()=>mode==='links'?'left':mode==='rechts'?'right':null;
+const locked=h=>h.src.handedness===lockedSide()&&!h.src.hand;
+
+// ---------- Festhängen
+let tracked=[];                     // alle verfolgten Quellen dieser Bildwiederholung, auch abgelegte Controller
+function parentMatrix(){
+  if(mode==='raum')return anchorM||M();
+  if(mode==='marker')return marker.pose?M().fromArray(marker.pose):null;
+  const side=lockedSide(),t=tracked.find(t=>t.side===side&&!t.hand);return t?t.m.clone():null;
+}
+const rigid=m=>{const p=V(),q=Q(),s=V();m.decompose(p,q,s);return M().compose(p,q,ONE)};
+function bind(){const p=parentMatrix();if(p){local.copy(p).invert().multiply(world);if(mode==='marker'&&marker.pose)store('versatz',local.toArray());if(mode==='links'||mode==='rechts')store('versatzC',local.toArray())}}
+async function setMode(m){
+  if(m==='marker'){
+    mode='marker';panelNote='';hadParent=false;
+    if(!marker.running){flash('Kamera startet …',9000);const ok=await marker.start();if(!ok){mode='raum';bind();flash('Die Kamera ist gesperrt. Erlaube sie auf der Startseite mit „Kamera freigeben“.',9000);return}hintTill=0}
+    measuring=marker.phase==='misst';return;
+  }
+  if(marker.running)marker.stop();measuring=false;
+  if(m!=='raum'&&!tracked.some(t=>t.side===(m==='links'?'left':'right')&&!t.hand)){flash(`Der ${m==='links'?'linke':'rechte'} Controller ist nicht zu sehen. Nimm ihn kurz in die Hand.`,6000);return}
+  mode=m;hadParent=true;hintTill=0;if(m==='raum'){dropAnchor();setAnchor()}bind();
+  if(m!=='raum')flash('Das Modell hängt jetzt am Controller. Befestige den Controller am Objekt, seine Tasten sind solange aus.',8000);
+}
+let panelNote='';
+
+// Anker: hält das Modell im Raum fest, auch beim nächsten Start
+let anchor=null,anchorM=null,wantAnchor=false;
+function setAnchor(){wantAnchor=true}
+function dropAnchor(){try{anchor?.delete?.()}catch{}anchor=null;anchorM=null}
+function anchorFrame(frame){
+  if(wantAnchor&&mode==='raum'&&!grabbing()){
+    wantAnchor=false;const p=V(),q=Q(),s=V();world.decompose(p,q,s);
+    if(frame.createAnchor)try{frame.createAnchor(new XRRigidTransform({x:p.x,y:p.y,z:p.z},{x:q.x,y:q.y,z:q.z,w:q.w}),space).then(a=>{
+      if(mode!=='raum'||grabbing()){a.delete?.();return}const old=read('anker');dropAnchor();anchor=a;anchorNew=true;
+      a.requestPersistentHandle?.().then(id=>{store('anker',{id,s:s.x});if(old?.id)session?.deletePersistentAnchor?.(old.id).catch(()=>{})}).catch(()=>{});
+    }).catch(()=>{})}catch{}
+  }
+  if(anchor&&mode==='raum'){const p=frame.getPose(anchor.anchorSpace,space);if(p){anchorM=M().fromArray(p.transform.matrix);if(anchorNew){anchorNew=false;local.copy(anchorM).invert().multiply(world)}}}
+}
+let anchorNew=false;
+
+// ---------- Greifen
+const grabbing=()=>[...hands.values()].some(h=>h.grab);
+function rayBox(o,d){const inv=world.clone().invert(),a=o.clone().applyMatrix4(inv),b=o.clone().add(d).applyMatrix4(inv).sub(a),bx=new THREE.Box3(half.clone().multiplyScalar(-1.06),half.clone().multiplyScalar(1.06));
+  if(bx.containsPoint(a))return 0;const p=new THREE.Ray(a,b.clone().normalize()).intersectBox(bx,V());return p?p.applyMatrix4(world).distanceTo(o):null}
+function near(h){const a=h.p.clone().applyMatrix4(world.clone().invert()),s=world.getMaxScaleOnAxis();return Math.max(Math.abs(a.x)-half.x,Math.abs(a.y)-half.y,Math.abs(a.z)-half.z)*s<.09}
+let two=null;
+function startGrab(h){
+  if(h.grab)return;const p=V(),q=Q(),s=V();world.decompose(p,q,s);
+  h.grab={rel:h.F.clone().invert().multiply(world),far:h.src.hand?Math.max(1,p.distanceTo(h.p)/.45):0,h0:h.p.clone(),hq:h.q.clone(),p,q,s};two=null;
+  buzz(h.src,.5,30);
+}
+function endGrab(h){if(!h.grab)return;h.grab=null;two=null;const r=[...hands.values()].find(x=>x.grab);if(r){r.grab=null;startGrab(r)}else{bind();if(mode==='raum'){dropAnchor();bind();setAnchor()}}}
+function buzz(src,a,ms){try{src.gamepad?.hapticActuators?.[0]?.pulse?.(a,ms)}catch{}}
+function moveGrab(dt){
+  const g=[...hands.values()].filter(h=>h.grab&&h.ok);if(!g.length)return;
+  if(g.length>1){
+    const[a,b]=g,mid=a.p.clone().add(b.p).multiplyScalar(.5),v=b.p.clone().sub(a.p);
+    if(!two){const p=V(),q=Q(),s=V();world.decompose(p,q,s);two={mid,v,p,q,s:s.x};return}
+    const k=THREE.MathUtils.clamp(v.length()/Math.max(.02,two.v.length()),.05,20),r=Q().setFromUnitVectors(two.v.clone().normalize(),v.clone().normalize()),s=THREE.MathUtils.clamp(two.s*k,orig*.03,orig*40);
+    world.compose(mid.clone().add(two.p.clone().sub(two.mid).applyQuaternion(r).multiplyScalar(s/two.s)),r.multiply(two.q),ONE.clone().multiplyScalar(s));return;
+  }
+  const h=g[0],G=h.grab,gp=h.src.gamepad,ax=h.src.hand?[]:gp?.axes||[],sx=dead(ax[2]),sy=dead(ax[3]);
+  if(h.src.hand){const dq=h.q.clone().multiply(G.hq.clone().invert());world.compose(G.p.clone().add(h.p.clone().sub(G.h0).multiplyScalar(G.far)),dq.multiply(G.q),G.s);return}
+  if(sx||sy){                       // Stick beim Greifen: drehen und heranholen
+    const p=V(),q=Q(),s=V();M().multiplyMatrices(h.F,G.rel).decompose(p,q,s);const d=p.clone().sub(h.p),l=d.length();
+    if(sy)p.copy(h.p).add(d.multiplyScalar(Math.max(.05,l*(1-sy*dt*1.4))/Math.max(l,1e-4)));if(sx)q.premultiply(Q().setFromAxisAngle(UP,sx*dt*2.2));
+    G.rel.copy(h.F).invert().multiply(M().compose(p,q,s));
+  }
+  world.multiplyMatrices(h.F,G.rel);
+}
+const dead=v=>Math.abs(v||0)<.18?0:v;
+
+// ---------- Knöpfe
+function scaleBy(f,abs){const p=V(),q=Q(),s=V();world.decompose(p,q,s);world.compose(p,q,ONE.clone().multiplyScalar(THREE.MathUtils.clamp(abs?abs:s.x*f,orig*.03,orig*40)));bind();if(mode==='raum')setAnchor()}
+function inFront(dist=.8){const f=V(0,0,-1).applyQuaternion(head.q);f.y=0;f.normalize();return{p:head.p.clone().addScaledVector(f,dist),yaw:Math.atan2(-f.x,-f.z)}}
+function toMe(){const s=world.getMaxScaleOnAxis()||orig,a=inFront(Math.max(.7,half.length()*s*1.8));a.p.y=head.p.y-.08;world.compose(a.p,Q().setFromAxisAngle(UP,a.yaw),ONE.clone().multiplyScalar(s));if(mode!=='raum'){if(marker.running)marker.stop();measuring=false;mode='raum'}dropAnchor();bind();setAnchor()}
+function upright(){const p=V(),q=Q(),s=V();world.decompose(p,q,s);const f=V(0,0,1).applyQuaternion(q);f.y=0;if(f.lengthSq()<1e-4)f.set(0,0,1);f.normalize();world.compose(p,Q().setFromAxisAngle(UP,Math.atan2(f.x,f.z)),s);bind();if(mode==='raum')setAnchor()}
+function aboveMarker(){            // erster Platz: aufrecht über dem Marker, Vorderseite nach vorn
+  const p=V(),q=Q(),s=V(),m=M().fromArray(marker.pose);m.decompose(p,q,s);const k=world.getMaxScaleOnAxis()||orig,n=V(0,0,1).applyQuaternion(q),u=V(0,1,0).applyQuaternion(q);
+  let f=n.clone();if(Math.abs(n.y)>.8)f=u.clone().multiplyScalar(-Math.sign(n.y)||1);f.y=0;f.normalize();
+  world.compose(p.clone().add(V(0,.13+half.y*k,0)),Q().setFromAxisAngle(UP,Math.atan2(f.x,f.z)),ONE.clone().multiplyScalar(k));
+}
+const act={
+  raum:()=>setMode('raum'),marker:()=>setMode('marker'),links:()=>setMode('links'),rechts:()=>setMode('rechts'),
+  kleiner:()=>scaleBy(1/1.1),groesser:()=>scaleBy(1.1),original:()=>scaleBy(1,orig),holen:toMe,gerade:upright,
+  messen:()=>{marker.recalibrate();measuring=true;hadParent=false},abbruch:()=>setMode('raum'),neuplatz:()=>{if(marker.pose){aboveMarker();bind()}},
+  zu:()=>{panelOpen=false;placePuck(true)},auf:()=>{panelOpen=true;placePanel()},ende:()=>session?.end()};
+function view(){
+  const now=performance.now(),h=now<hintTill?hint:'';
+  if(mode==='marker'&&(marker.phase==='misst'||marker.phase==='rechnet')){
+    return{title:'Kamera einmessen',note:h||(marker.phase==='rechnet'?'Einen Moment, ich rechne …':marker.visible(now)?'Lass das Objekt still stehen. Geh langsam links und rechts um den Marker herum, mal näher, mal weiter weg.':'Schau den Marker an. Er muss ganz im Bild sein, am besten aus 1 Meter Abstand.'),bar:marker.phase==='rechnet'?1:marker.progress,rows:[{items:[{id:'abbruch',label:'Abbrechen'}]}]};
+  }
+  const pct=Math.round(world.getMaxScaleOnAxis()/orig*100),on=mode==='marker'?marker.visible(now):mode==='raum'||tracked.some(t=>t.side===lockedSide()&&!t.hand);
+  const title={raum:'Modell steht im Raum',marker:on?'Hängt am Marker':'Marker nicht zu sehen',links:'Hängt am linken Controller',rechts:'Hängt am rechten Controller'}[mode];
+  const note=h||{raum:'Greif es mit der Grifftaste oder mit zwei Fingern. Mit beiden Händen wird es größer und kleiner.',marker:marker.error||(on?'Greif das Modell und setz es genau an die richtige Stelle. Danach bewegt es sich mit.':'Das Modell bleibt stehen, bis die Brille den Marker wieder sieht.'),
+    links:'Setz das Modell mit der anderen Hand an die richtige Stelle.',rechts:'Setz das Modell mit der anderen Hand an die richtige Stelle.'}[mode];
+  const b=(id,label,o)=>({id,label,...o}),rows=[{head:'Festhängen'},{items:[b('raum','Im Raum',{on:mode==='raum'}),b('marker','Am Marker',{on:mode==='marker'})]},{items:[b('links','Controller links',{on:mode==='links',size:38}),b('rechts','Controller rechts',{on:mode==='rechts',size:38})]},
+    {head:'Größe'},{items:[b('kleiner','–',{size:64,w:.6}),b('x',pct+' %',{plain:true,size:50}),b('groesser','+',{size:60,w:.6}),b('original','Original',{w:1.1})]},{h:20,items:[]},{items:[b('holen','Zu mir holen'),b('gerade','Gerade stellen')]}];
+  if(mode==='marker')rows.push({items:[b('neuplatz','Über den Marker',{size:38}),b('messen','Neu einmessen',{size:38})]});
+  rows.push({items:[b('zu','Menü zuklappen'),b('ende','Beenden',{red:true})]});return{title,note,rows};
+}
+function placePanel(){const a=inFront(.72),r=V(1,0,0).applyQuaternion(Q().setFromAxisAngle(UP,a.yaw));panel.mesh.position.copy(a.p).addScaledVector(r,-.34);panel.mesh.position.y=head.p.y-.16;faceMe(panel.mesh)}
+function placePuck(now){const a=inFront(.6);const t=a.p.clone();t.y=head.p.y-.36;if(now||puck.mesh.position.distanceTo(t)>.55)puck.target=t;if(now)puck.mesh.position.copy(t)}
+const faceMe=m=>{m.lookAt(head.p);m.updateMatrixWorld()};
+let clicked=0;
+function click(id,h){if(performance.now()-clicked<180)return;clicked=performance.now();buzz(h.src,.7,25);act[id]?.()}
+
+// ---------- jede Bildwiederholung
+const tmp=M();
+function readInputs(frame,dt){
+  tracked=[];const live=new Set,srcs=[...session.inputSources],extra=session.trackedSources?[...session.trackedSources]:[];
+  for(const s of[...srcs,...extra]){if(s.gripSpace){const p=frame.getPose(s.gripSpace,space);if(p)tracked.push({side:s.handedness,hand:!!s.hand,m:M().fromArray(p.transform.matrix)})}}
+  for(const s of srcs){
+    if(s.targetRayMode!=='tracked-pointer'&&!s.hand&&s.targetRayMode!=='gaze'&&s.targetRayMode!=='transient-pointer')continue;live.add(s);const h=input(s);
+    const r=frame.getPose(s.targetRaySpace,space),g=s.gripSpace&&frame.getPose(s.gripSpace,space);h.ok=!!r&&(!!g||!s.gripSpace);if(!h.ok){h.line.visible=h.dot.visible=false;continue}
+    tmp.fromArray(r.transform.matrix);const o=V().setFromMatrixPosition(tmp),d=V(0,0,-1).transformDirection(tmp);
+    const G=M().fromArray((g||r).transform.matrix),p=V(),q=Q(),sc=V();G.decompose(p,q,sc);
+    if(s.hand){                     // Hände zittern etwas: glätten und den Punkt zwischen Daumen und Zeigefinger nehmen
+      const a=s.hand.get?.('thumb-tip'),b=s.hand.get?.('index-finger-tip'),pa=a&&frame.getJointPose?.(a,space),pb=b&&frame.getJointPose?.(b,space);
+      if(pa&&pb)p.set((pa.transform.position.x+pb.transform.position.x)/2,(pa.transform.position.y+pb.transform.position.y)/2,(pa.transform.position.z+pb.transform.position.z)/2);
+      const k=h.seen?1-Math.exp(-dt*22):1;h.p.lerp(p,k);h.q.slerp(q,k);h.ray.o.lerp(o,k);h.ray.d.lerp(d,k).normalize();
+    }else{h.p.copy(p);h.q.copy(q);h.ray.o.copy(o);h.ray.d.copy(d)}
+    h.seen=true;h.F.compose(h.p,h.q,ONE);
+  }
+  for(const s of[...hands.keys()])if(!live.has(s))dropInput(s);
+}
+let hover=null;
+function pointers(){
+  panel.hot=null;puck.hot=null;
+  for(const h of hands.values()){
+    if(!h.ok||locked(h)){h.line.visible=h.dot.visible=false;h.over=null;continue}
+    const a=panel.hit(h.ray.o,h.ray.d),b=puck.hit(h.ray.o,h.ray.d),t=h.grab?null:a||b;h.over=t?{id:t.id,panel:!!a}:null;
+    if(t?.id)(a?panel:puck).hot=t.id;
+    const len=t?t.t:h.grab?null:rayBox(h.ray.o,h.ray.d);h.on=!t&&len!=null;
+    h.line.visible=!h.grab&&(t||len!=null&&len>.05);if(h.line.visible){h.line.position.copy(h.ray.o);h.line.quaternion.setFromUnitVectors(V(0,0,-1),h.ray.d);h.line.scale.set(1,1,len)}
+    h.dot.visible=!!t;if(t)h.dot.position.copy(t.point);
+    const btn=h.src.gamepad?.buttons,ax=!!btn?.[4]?.pressed;if(ax&&!h.ax){panelOpen?act.zu():act.auf()}h.ax=ax;     // A oder X klappt das Menü auf und zu
+  }
+}
+function down(src,kind){
+  const h=hands.get(src);if(!h||!h.ok||locked(h))return;pointers();
+  if(h.over&&kind==='select'){if(h.over.id)click(h.over.id,h);return}
+  if(measuring)return;
+  if(kind==='squeeze'&&!src.hand||h.on||near(h)){h.kind=kind;startGrab(h)}
+}
+const up=(src,kind)=>{const h=hands.get(src);if(h?.grab&&h.kind===kind)endGrab(h)};
+let slow=0;
+renderer.setAnimationLoop((time,frame)=>{
+  const dt=Math.min(.1,(time-last)/1000||.011);last=time;
+  if(!frame||!session){flat(time);return}
+  const vp=frame.getViewerPose(space);
+  if(vp){head.m.fromArray(vp.transform.matrix);head.p.setFromMatrixPosition(head.m);head.q.setFromRotationMatrix(head.m)}
+  if(firstFrame&&vp){firstFrame=false;const s=read('anker');toMe();if(s?.id&&session.restorePersistentAnchor){wantAnchor=false;session.restorePersistentAnchor(s.id).then(a=>{anchor=a;anchorNew=false;anchorM=null;local.compose(V(),Q(),ONE.clone().multiplyScalar(s.s||orig))}).catch(()=>setAnchor())}placePanel()}
+  readInputs(frame,dt);if(marker.running)marker.frame(time,vp&&!vp.emulatedPosition?vp.transform.matrix:null,dt);
+  anchorFrame(frame);pointers();
+  if(grabbing())moveGrab(dt);
+  else{
+    const p=parentMatrix();
+    if(p){
+      if(mode==='marker'&&!hadParent){hadParent=true;measuring=false;const s=read('versatz');if(s?.length===16)local.fromArray(s);else{aboveMarker();bind()}}
+      if(!(mode==='raum'&&!anchorM))world.multiplyMatrices(p,local);
+    }
+    for(const h of hands.values())if(h.ok&&!locked(h)&&!h.src.hand&&!h.over){const a=h.src.gamepad?.axes||[],x=dead(a[2]),y=dead(a[3]);
+      if(x||y){const p=V(),q=Q(),s=V();world.decompose(p,q,s);q.premultiply(Q().setFromAxisAngle(UP,x*dt*1.8));world.compose(p,q,s.multiplyScalar(Math.exp(-y*dt*.9)));h.stick=true;const P=parentMatrix();if(P)local.copy(P).invert().multiply(world)}else if(h.stick){h.stick=false;bind();if(mode==='raum'){dropAnchor();bind();setAnchor()}}}
+  }
+  obj.matrix.copy(world);obj.matrixWorldNeedsUpdate=true;
+  // Markerrahmen zeigen, solange das Menü offen ist
+  outline.visible=mode==='marker'&&!!marker.pose&&panelOpen&&marker.visible(performance.now());if(outline.visible)outline.matrix.fromArray(marker.pose).scale(V(.09,.09,1));
+  const showPanel=panelOpen||measuring;panel.mesh.visible=showPanel;puck.mesh.visible=!showPanel;
+  if(showPanel){const d=V().copy(panel.mesh.position).sub(head.p),f=V(0,0,-1).applyQuaternion(head.q);
+    if(d.length()>1.7||measuring&&d.normalize().dot(f)<.45){const a=inFront(.72);panel.mesh.position.lerp(V(a.p.x,head.p.y-.3,a.p.z),1-Math.exp(-dt*3))}faceMe(panel.mesh);if((slow+=dt)>.08){slow=0}panel.draw(view())}
+  else{placePuck();if(puck.target)puck.mesh.position.lerp(puck.target,1-Math.exp(-dt*3));faceMe(puck.mesh);puck.draw({title:'',rows:[{h:150,items:[{id:'auf',label:'Menü öffnen',size:84}]}]})}
+  renderer.render(scene,camera);
+});
+
+// ---------- flache Startseite
+let turn=0;
+function flat(t){
+  const c=$('bild'),w=c.clientWidth,h=c.clientHeight;if(!w||!h)return;const r=Math.min(2,devicePixelRatio||1);
+  if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){renderer.setPixelRatio(r);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+  panel.mesh.visible=puck.mesh.visible=outline.visible=false;obj.visible=!!loaded;
+  if(!drag)turn+=reduced?0:.0035;const s=world.getMaxScaleOnAxis()||1,R=half.length()*orig;
+  obj.matrix.compose(V(),Q().setFromAxisAngle(UP,Math.sin(turn)*.75+yaw),ONE.clone().multiplyScalar(orig));obj.matrixWorldNeedsUpdate=true;
+  camera.position.set(0,R*.05,R/Math.sin(THREE.MathUtils.degToRad(14))/Math.min(1,camera.aspect*1.15));camera.lookAt(0,0,0);renderer.render(scene,camera);
+}
+let drag=null,yaw=0;const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+$('bild').onpointerdown=e=>{drag=e.clientX;$('bild').setPointerCapture(e.pointerId)};$('bild').onpointermove=e=>{if(drag!=null){yaw+=(e.clientX-drag)*.01;drag=e.clientX}};$('bild').onpointerup=$('bild').onpointercancel=()=>drag=null;
+
+let xrOk=null;
+async function start(){
+  $('start').disabled=true;say('');
+  try{
+    const s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local-floor'],optionalFeatures:['hand-tracking','anchors','layers']});
+    session=s;s.addEventListener('end',()=>{session=null;space=null;marker.stop();measuring=false;for(const k of[...hands.keys()])dropInput(k);anchor=null;anchorM=null;mode='raum';$('start').disabled=false;renderer.setPixelRatio(1);$('bild').width=1;kamera()});
+    for(const k of['select','squeeze']){s.addEventListener(k+'start',e=>down(e.inputSource,k));s.addEventListener(k+'end',e=>up(e.inputSource,k))}
+    firstFrame=true;panelOpen=true;mode='raum';obj.visible=true;
+    await renderer.xr.setSession(s);space=renderer.xr.getReferenceSpace();space.addEventListener?.('reset',()=>marker.reset());
+    if(s.supportedFrameRates?.includes?.(72)||[...(s.supportedFrameRates||[])].includes(72))s.updateTargetFrameRate?.(72).catch(()=>{});
+  }catch(e){console.error(e);say(e.name==='NotAllowedError'?'Die Brille hat den Start abgelehnt. Tippe noch einmal auf den Knopf.':'Der Raummodus ließ sich nicht starten: '+e.message,true);$('start').disabled=false}
+}
+async function kamera(){let st='prompt';try{st=(await navigator.permissions.query({name:'camera'})).state}catch{}$('kamera').hidden=st==='granted';$('kamok').hidden=st!=='granted'}
+$('kamera').onclick=async()=>{try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}});s.getTracks().forEach(t=>t.stop());$('kamera').hidden=true;$('kamok').hidden=false}catch(e){say('Die Kamera wurde nicht freigegeben. Das geht in den Einstellungen des Quest-Browsers unter „Berechtigungen“.',true)}};
+$('start').onclick=start;
+$('datei').onchange=e=>{const f=e.target.files[0];if(f)laden(f);e.target.value=''};
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)laden(f)});
+
+// ---------- Start
+let P=null;
+async function entsperren(code){
+  $('auf').disabled=true;say('Modell wird geladen …');
+  try{if(!renderer.extensions.has('WEBGL_compressed_texture_astc'))throw new Error('Das mitgelieferte Modell läuft nur auf der Quest und auf neueren Macs. Wähle hier stattdessen deine GLB-Datei aus.');const f=await oeffnen(P,code,x=>say(`Modell wird geladen … ${Math.round(x*100)} %`));store('code',code);await laden(f);}
+  catch(e){say(e.message,true)}$('auf').disabled=false;
+}
+$('schloss').onsubmit=e=>{e.preventDefault();entsperren($('code').value)};
+(async()=>{
+  try{xrOk=!!(navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar'))}catch{xrOk=false}
+  kamera();const alt=await holen('datei');P=await plan();
+  if(alt?.blob)await laden(new File([alt.blob],alt.name),false);
+  else if(P){$('schloss').hidden=false;const c=location.hash.slice(1)||read('code');if(c)await entsperren(c)}
+  if(!loaded&&!$('info').textContent)say(xrOk?'':'Den Raummodus gibt es nur im Browser der Quest.');
+})();
+self.app={get s(){return{session,mode,loaded,panelOpen,measuring,world:world.toArray(),marker,tracked,hands,panel,puck,head,half,orig,anchor,hint}},act,laden,V:THREE.Vector3};
