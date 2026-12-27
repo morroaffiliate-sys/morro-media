@@ -1,0 +1,3 @@
+netz.bin: eigenes kleines neuronales Netz (405-448-192-17), das je 10 ms einen von 17 Lauten schätzt.
+Angelernt mit synthetischer Sprache aus den freien Piper-Stimmen thorsten, kerstin, karlsson, ramona, eva_k
+und en-us-libritts (LibriTTS, CC BY 4.0). Texte: Europarl. Piper: github.com/rhasspy/piper (MIT).
