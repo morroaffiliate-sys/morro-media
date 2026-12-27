@@ -12,7 +12,7 @@ button,.knopf{font:800 23px/1.1 Gabarito,sans-serif;border:0;border-radius:18px;
 button:hover,.knopf:hover{background:#6a383e}#start{background:#ff5a45;color:#2a1216;font-size:28px;padding:28px 26px}#start:hover{background:#ff7a68}#start:disabled{background:#4b272c;color:#c9a59b;cursor:default}
 :focus-visible,.knopf:focus-within{outline:4px solid #ffd3bd;outline-offset:3px}input[type=file]{position:absolute;opacity:0;pointer-events:none}
 form{display:flex;gap:12px}#code{flex:1;font:800 23px Gabarito,sans-serif;border:0;border-radius:18px;padding:0 22px;background:#fff4ee;color:#2a1216}form button{width:auto}
-#info:empty,#sinfo:empty{display:none}#sprechen{display:flex;flex-direction:column;gap:14px}#info.bad{color:#ff9a88}ol{margin:0;padding-left:1.2em;display:grid;gap:8px}a{color:#ffd3bd}
+#info:empty,#sinfo:empty{display:none}#film{width:100%;border-radius:18px;display:block;background:#000}#sprechen{display:flex;flex-direction:column;gap:14px}#info.bad{color:#ff9a88}ol{margin:0;padding-left:1.2em;display:grid;gap:8px}a{color:#ffd3bd}
 @media(max-width:820px){body{grid-template-columns:minmax(0,1fr)}#bild{height:46vh;position:static}}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three/three.module.min.js","three/addons/":"./lib/three/addons/"}}</script></head>
@@ -24,7 +24,7 @@ form{display:flex;gap:12px}#code{flex:1;font:800 23px Gabarito,sans-serif;border
 <form id="schloss" hidden><input id="code" aria-label="Code" placeholder="Code eingeben" autocomplete="off" autocapitalize="none" spellcheck="false"><button id="auf">Laden</button></form>
 <button id="start" disabled>In den Raum holen</button>
 <label class="knopf">GLB-Datei auswählen<input type="file" id="datei"></label>
-<section id="sprechen" hidden><button id="mikro">Mikrofon einschalten und mitsprechen lassen</button><p id="sinfo" role="status"></p><label class="knopf">Tonaufnahme auswählen<input type="file" id="ton" accept="audio/*,video/mp4"></label><button id="spiel" hidden></button></section>
+<section id="sprechen" hidden><button id="mikro">Mikrofon einschalten und mitsprechen lassen</button><p id="sinfo" role="status"></p><button id="tab" hidden></button><label class="knopf">Video oder Tonaufnahme auswählen<input type="file" id="ton" accept="audio/*,video/*"></label><button id="spiel" hidden></button><video id="film" playsinline hidden></video></section>
 <button id="kamera">Kamera freigeben, um es an Objekte zu hängen</button><p id="kamok" hidden>Die Kamera ist freigegeben, du kannst das Modell an einen Marker hängen.</p>
 <p>Zum Festhängen an ein Objekt klebst du den <a href="marker.pdf" target="_blank">Marker</a> darauf. Druck ihn in Originalgröße, ohne „An Seite anpassen“.</p>
 </main>

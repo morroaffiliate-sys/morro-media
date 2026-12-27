@@ -19,7 +19,7 @@ renderer.setClearColor(0,0);renderer.xr.enabled=true;renderer.xr.setReferenceSpa
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(28,1,.02,60);
 scene.add(new THREE.HemisphereLight(0xffffff,0xb9a79d,1.6));const sun=new THREE.DirectionalLight(0xffffff,1.4);sun.position.set(1,2,2);scene.add(sun);
 const obj=new THREE.Group();obj.matrixAutoUpdate=false;scene.add(obj);           // das, was man greift
-let half=V(.12,.16,.13),orig=1,loaded=null;const mund=new Sprechen(),leben=new Leben(),maske=new Handmaske(scene);mund.zusatz=leben.w;mund.neigung=leben.rot;
+let half=V(.12,.16,.13),orig=1,loaded=null;const mund=new Sprechen(),leben=new Leben(),maske=new Handmaske(scene),film=$('film');mund.zusatz=leben.w;mund.neigung=leben.rot;
 
 const ktx=new KTX2Loader().setTranscoderPath('lib/basis/').detectSupport(renderer);
 const loader=new GLTFLoader().setKTX2Loader(ktx).setDRACOLoader(new DRACOLoader().setDecoderPath('lib/draco/')).setMeshoptDecoder(MeshoptDecoder);
@@ -55,6 +55,11 @@ let session=null,space=null,mode='raum',local=M(),last=0,hadParent=false,firstFr
 const marker=new Marker($('video')),panel=new Panel();scene.add(panel.mesh);
 const puck=new Panel(.17);puck.mesh.renderOrder=51;scene.add(puck.mesh);
 const outline=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([V(-1,-1),V(1,-1),V(1,1),V(-1,1)]),new THREE.LineBasicMaterial({color:RED}));outline.matrixAutoUpdate=false;outline.visible=false;outline.frustumCulled=false;scene.add(outline);
+// Leinwand für ein eigenes Video, steht neben dem Modell
+const leinwand=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({toneMapped:false}));leinwand.visible=false;scene.add(leinwand);
+function filmZeigen(){
+  if(!leinwand.material.map){const t=new THREE.VideoTexture(film);t.colorSpace=THREE.SRGBColorSpace;leinwand.material.map=t;leinwand.material.needsUpdate=true}
+  const p=V().setFromMatrixPosition(world),d=p.clone().sub(head.p);d.y=0;d.normalize();const r=V(-d.z,0,d.x),b=.62,h=b*(film.videoHeight||9)/(film.videoWidth||16);leinwand.scale.set(b,h,1);leinwand.position.copy(p).addScaledVector(r,half.x*world.getMaxScaleOnAxis()+b/2+.06);leinwand.lookAt(head.p.x,leinwand.position.y,head.p.z)}
 const hands=new Map();              // Eingabequelle -> Zustand
 const head={p:V(0,1.6,0),q:Q(),m:M()};
 const flash=(t,ms=4200)=>{hint=t;hintTill=performance.now()+ms};
@@ -152,7 +157,7 @@ const act={
   kleiner:()=>scaleBy(1/1.1),groesser:()=>scaleBy(1.1),original:()=>scaleBy(1,orig),holen:toMe,gerade:upright,
   messen:()=>{marker.recalibrate();measuring=true;hadParent=false},abbruch:()=>setMode('raum'),neuplatz:()=>{if(marker.pose){aboveMarker();bind()}},
   stumm:()=>{mund.aus();store('sprechen','aus');knoepfe()},mikro:async()=>{if(await mund.mikro())store('sprechen','mikro');else flash(mund.fehler,7000);knoepfe()},
-  datei:async()=>{if(mund.modus==='datei')mund.aus();else if(!mund.puffer&&!mund.blob)flash('Wähle zuerst auf der Startseite eine Tonaufnahme aus.',6000);else await mund.abspielen();knoepfe()},
+  datei:async()=>{if(mund.modus==='datei'||mund.modus==='film')mund.aus();else if(film.src){if(session)filmZeigen();if(!await mund.film(film))flash(mund.fehler,6000)}else if(!mund.puffer&&!mund.blob)flash('Wähle zuerst auf der Startseite ein Video oder eine Tonaufnahme aus.',6000);else await mund.abspielen();knoepfe()},
   blick:()=>{leben.blickAn=!leben.blickAn;store('blick',leben.blickAn);mund.wach=leben.kannBlick&&leben.blickAn},fuehlen:()=>{leben.fuehlAn=!leben.fuehlAn;store('fuehlen',leben.fuehlAn)},
   zu:()=>{panelOpen=false;placePuck(true)},auf:()=>{panelOpen=true;placePanel()},ende:()=>session?.end()};
 function view(){
@@ -167,7 +172,8 @@ function view(){
   const b=(id,label,o)=>({id,label,...o}),rows=[{head:'Festhängen'},{items:[b('raum','Im Raum',{on:mode==='raum'}),b('marker','Am Marker',{on:mode==='marker'})]},{items:[b('links','Controller links',{on:mode==='links',size:38}),b('rechts','Controller rechts',{on:mode==='rechts',size:38})]},
     {head:'Größe'},{items:[b('kleiner','–',{size:64,w:.6}),b('x',pct+' %',{plain:true,size:50}),b('groesser','+',{size:60,w:.6}),b('original','Original',{w:1.1})]},{h:20,items:[]},{items:[b('holen','Zu mir holen'),b('gerade','Gerade stellen')]}];
   if(mode==='marker')rows.push({items:[b('neuplatz','Über den Marker',{size:38}),b('messen','Neu einmessen',{size:38})]});
-  if(mund.kann)rows.splice(3,0,{head:mund.modus==='mikro'?'Sprechen: hört gerade zu':'Sprechen'},{items:[b('stumm','Aus',{on:mund.modus==='aus',w:.7}),b('mikro','Mikrofon',{on:mund.modus==='mikro',w:1.1}),b('datei',mund.modus==='datei'?'Stoppen':'Aufnahme',{on:mund.modus==='datei',w:1.1})]});
+  const spielt=mund.modus==='datei'||mund.modus==='film';
+  if(mund.kann)rows.splice(3,0,{head:mund.modus==='mikro'||mund.modus==='tab'?({nichts:'Sprechen: hört nichts, mach es lauter',Sprache:'Sprechen: hört Sprache','Geräusche':'Sprechen: hört nur Geräusche'})[mund.hoert()]:'Sprechen'},{items:[b('stumm','Aus',{on:mund.modus==='aus',w:.7}),mund.modus==='tab'?b('tab','Anderer Tab',{on:true,w:1.1,size:38}):b('mikro','Mikrofon',{on:mund.modus==='mikro',w:1.1}),b('datei',spielt?'Stoppen':film.src?'Video':'Aufnahme',{on:spielt,w:1.1})]});
   rows.splice(mund.kann?5:3,0,{head:'Reaktionen'},{items:[...(leben.kannBlick?[b('blick','Blickkontakt',{on:leben.blickAn})]:[]),b('fuehlen','Berührung',{on:leben.fuehlAn})]});
   rows.push({items:[b('zu','Menü zuklappen'),b('ende','Beenden',{red:true})]});return{title,note,rows};
 }
@@ -239,7 +245,7 @@ renderer.setAnimationLoop((time,frame)=>{
     for(const h of hands.values())if(h.ok&&!locked(h)&&!h.src.hand&&!h.over){const a=h.src.gamepad?.axes||[],x=dead(a[2]),y=dead(a[3]);
       if(x||y){const p=V(),q=Q(),s=V();world.decompose(p,q,s);q.premultiply(Q().setFromAxisAngle(UP,x*dt*1.8));world.compose(p,q,s.multiplyScalar(Math.exp(-y*dt*.9)));h.stick=true;const P=parentMatrix();if(P)local.copy(P).invert().multiply(world)}else if(h.stick){h.stick=false;bind();if(mode==='raum'){dropAnchor();bind();setAnchor()}}}
   }
-  obj.matrix.copy(world);obj.matrixWorldNeedsUpdate=true;leben.frame(dt,tasten(),head.p,world.getMaxScaleOnAxis(),grabbing());mund.zusatz=leben.w;mund.frame(dt);maske.zeig(gelenke);if(mund.modus==='datei')mund.ort(V().setFromMatrixPosition(world),head.p,head.q);
+  leinwand.visible=mund.modus==='film';obj.matrix.copy(world);obj.matrixWorldNeedsUpdate=true;leben.frame(dt,tasten(),head.p,world.getMaxScaleOnAxis(),grabbing());mund.zusatz=leben.w;mund.frame(dt);maske.zeig(gelenke);if(mund.modus==='datei'||mund.modus==='film')mund.ort(mund.modus==='film'?leinwand.position:V().setFromMatrixPosition(world),head.p,head.q);
   // Markerrahmen zeigen, solange das Menü offen ist
   outline.visible=mode==='marker'&&!!marker.pose&&panelOpen&&marker.visible(performance.now());if(outline.visible)outline.matrix.fromArray(marker.pose).scale(V(.09,.09,1));
   const showPanel=panelOpen||measuring;panel.mesh.visible=showPanel;puck.mesh.visible=!showPanel;
@@ -255,7 +261,7 @@ function flat(t){
   const c=$('bild'),w=c.clientWidth,h=c.clientHeight;if(!w||!h)return;const r=Math.min(2,devicePixelRatio||1);
   if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){renderer.setPixelRatio(r);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
   panel.mesh.visible=puck.mesh.visible=outline.visible=false;obj.visible=!!loaded;
-  const fd=Math.min(.1,(t-flatT)/1000||.016);flatT=t;maske.zeig([]);const tipp=stups&&t-stups.t<420?[{id:'maus',p:stups.p.clone().addScaledVector(stups.n,.03-.042*Math.sin(Math.min(1,(t-stups.t)/420)*Math.PI)),r:.009}]:[];leben.frame(fd,tipp,zeiger||camera.position,orig);mund.zusatz=leben.w;mund.frame(fd);if(mund.modus==='datei')mund.ort(V(0,0,-.8),V(),Q());if(drag==null&&mund.modus==='aus')turn+=reduced?0:.0035;else if(mund.modus!=='aus')turn*=.96;const s=world.getMaxScaleOnAxis()||1,R=half.length()*orig;
+  const fd=Math.min(.1,(t-flatT)/1000||.016);flatT=t;maske.zeig([]);const tipp=stups&&t-stups.t<420?[{id:'maus',p:stups.p.clone().addScaledVector(stups.n,.03-.042*Math.sin(Math.min(1,(t-stups.t)/420)*Math.PI)),r:.009}]:[];leben.frame(fd,tipp,zeiger||camera.position,orig);mund.zusatz=leben.w;mund.frame(fd);leinwand.visible=false;if(mund.modus==='datei'||mund.modus==='film')mund.ort(V(0,0,-.8),V(),Q());if(drag==null&&mund.modus==='aus')turn+=reduced?0:.0035;else if(mund.modus!=='aus')turn*=.96;const s=world.getMaxScaleOnAxis()||1,R=half.length()*orig;
   obj.matrix.compose(V(),Q().setFromAxisAngle(UP,Math.sin(turn)*.75+yaw),ONE.clone().multiplyScalar(orig));obj.matrixWorldNeedsUpdate=true;
   camera.position.set(0,R*.05,R/Math.sin(THREE.MathUtils.degToRad(14))/Math.min(1,camera.aspect*1.15));camera.lookAt(0,0,0);renderer.render(scene,camera);
 }
@@ -281,12 +287,20 @@ $('kamera').onclick=async()=>{try{const s=await navigator.mediaDevices.getUserMe
 $('start').onclick=start;
 // Sprechen auf der Startseite ausprobieren
 async function darfMikro(){try{return(await navigator.permissions.query({name:'microphone'})).state==='granted'}catch{return false}}
-function knoepfe(){$('mikro').textContent=mund.modus==='mikro'?'Mikrofon ausschalten':'Mikrofon einschalten und mitsprechen lassen';$('spiel').hidden=!mund.name;$('spiel').textContent=mund.modus==='datei'?'Aufnahme stoppen':'Aufnahme abspielen: '+mund.name;$('sinfo').textContent=mund.modus==='mikro'?'Sprich jetzt oder spiel daneben ein Video ab. Der Ton bleibt auf diesem Gerät und wird nicht gespeichert.':''}
-$('mikro').onclick=async()=>{if(mund.modus==='mikro')act.stumm();else{await act.mikro();if(mund.fehler)say(mund.fehler,true);else say('')}};
+function knoepfe(){const spielt=mund.modus==='datei'||mund.modus==='film',name=film.src?film.dataset.name:mund.name;$('mikro').textContent=mund.modus==='mikro'?'Mikrofon ausschalten':'Mikrofon einschalten und mitsprechen lassen';
+  $('tab').hidden=!Sprechen.tabGeht;$('tab').textContent=mund.modus==='tab'?'Ton vom anderen Tab trennen':'Ton direkt aus einem anderen Tab nehmen';$('film').hidden=!film.src;
+  $('spiel').hidden=!name;$('spiel').textContent=spielt?'Stoppen':'Abspielen: '+name}
+const lausch=()=>{const m=mund.modus;$('sinfo').textContent=m==='mikro'||m==='tab'?({nichts:'Ich höre gerade nichts. Mach das Video lauter oder sprich.',Sprache:'Ich höre Sprache.','Geräusche':'Ich höre etwas, aber keine Sprache.'})[mund.hoert()]+' Der Ton bleibt auf diesem Gerät und wird nicht gespeichert.':''};let zuletzt='';setInterval(()=>{if(session)return;lausch();if(zuletzt!==mund.modus){zuletzt=mund.modus;knoepfe()}},400);
+$('mikro').onclick=async()=>{if(mund.modus==='mikro')act.stumm();else{await act.mikro();say(mund.fehler||'',!!mund.fehler)}};
+$('tab').onclick=async()=>{if(mund.modus==='tab')mund.aus();else{await mund.tab();say(mund.fehler||'',!!mund.fehler)}knoepfe()};
 $('spiel').onclick=()=>act.datei();
-$('ton').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{say('');await mund.laden(f,f.name.replace(/\.[^.]+$/,''));merken('ton',{name:f.name,blob:f}).catch(()=>{});await mund.abspielen()}catch(x){say(x.message,true)}knoepfe()};
+function filmLaden(blob,name){if(film.src){mund.aus();URL.revokeObjectURL(film.src)}film.src=URL.createObjectURL(blob);film.dataset.name=name;film.load()}
+$('ton').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const name=f.name.replace(/\.[^.]+$/,'');try{say('');
+  if(f.type.startsWith('video')||/\.(mp4|m4v|mov|webm)$/i.test(f.name)){filmLaden(f,name);merken('film',{name:f.name,blob:f}).catch(()=>{});merken('ton',null).catch(()=>{});await act.datei();if(mund.fehler)say(mund.fehler,true)}
+  else{mund.aus();film.removeAttribute('src');await mund.laden(f,name);merken('ton',{name:f.name,blob:f}).catch(()=>{});merken('film',null).catch(()=>{});await mund.abspielen()}}catch(x){say(x.message,true)}knoepfe()};
 $('datei').onchange=e=>{const f=e.target.files[0];if(f)laden(f);e.target.value=''};
-addEventListener('visibilitychange',()=>{if(document.hidden&&!session&&mund.modus!=='aus'){mund.aus();knoepfe()}});
+// Tab gewechselt, zum Beispiel zum Video: Mikrofon danach von selbst wieder an
+let pause=false;addEventListener('visibilitychange',async()=>{if(session)return;if(document.hidden){pause||=mund.modus==='mikro';if(mund.modus!=='aus'&&mund.modus!=='tab')mund.aus()}else if(pause){pause=false;await act.mikro()}knoepfe()});
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)laden(f)});
 
 // ---------- Start
@@ -299,7 +313,7 @@ async function entsperren(code){
 $('schloss').onsubmit=e=>{e.preventDefault();entsperren($('code').value)};
 (async()=>{
   try{xrOk=!!(navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar'))}catch{xrOk=false}
-  kamera();const ton=await holen('ton');if(ton?.blob){mund.blob=ton.blob;mund.name=ton.name.replace(/\.[^.]+$/,'')}const alt=await holen('datei');P=await plan();
+  kamera();const vid=await holen('film');if(vid?.blob)filmLaden(vid.blob,vid.name.replace(/\.[^.]+$/,''));const ton=await holen('ton');if(ton?.blob){mund.blob=ton.blob;mund.name=ton.name.replace(/\.[^.]+$/,'')}const alt=await holen('datei');P=await plan();
   if(alt?.blob)await laden(new File([alt.blob],alt.name),false);
   else if(P){$('schloss').hidden=false;const c=location.hash.slice(1)||read('code');if(c)await entsperren(c)}
   if(!loaded&&!$('info').textContent)say(xrOk?'':'Den Raummodus gibt es nur im Browser der Quest.');
