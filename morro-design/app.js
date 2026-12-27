@@ -9,6 +9,7 @@ import {Marker} from './marker.js';
 import {merken,holen,plan,oeffnen} from './tresor.js';
 import {Sprechen} from './sprechen.js';
 import {Leben,Handmaske,GELENKE,SPITZEN} from './leben.js';
+import {Uebergang,BREITEN} from './uebergang.js';
 
 const $=i=>document.getElementById(i),V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),Q=()=>new THREE.Quaternion(),M=()=>new THREE.Matrix4(),UP=V(0,1,0),ONE=V(1,1,1);
 const say=(t,bad)=>{$('info').textContent=t;$('info').classList.toggle('bad',!!bad)};
@@ -26,7 +27,7 @@ function schaerfe(frame,dt){                          // nah volle Auflösung, w
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(28,1,.02,60);
 scene.add(new THREE.HemisphereLight(0xffffff,0xb9a79d,1.6));const sun=new THREE.DirectionalLight(0xffffff,1.4);sun.position.set(1,2,2);scene.add(sun);
 const obj=new THREE.Group();obj.matrixAutoUpdate=false;scene.add(obj);           // das, was man greift
-let half=V(.12,.16,.13),orig=1,loaded=null;const mund=new Sprechen(),leben=new Leben(),maske=new Handmaske(scene),film=$('film');mund.zusatz=leben.w;mund.neigung=leben.rot;
+let half=V(.12,.16,.13),orig=1,loaded=null;const mund=new Sprechen(),leben=new Leben(),ueb=leben.ueb=new Uebergang(),maske=new Handmaske(scene),film=$('film');mund.zusatz=leben.w;mund.neigung=leben.rot;
 
 const ktx=new KTX2Loader().setTranscoderPath('lib/basis/').detectSupport(renderer);
 const loader=new GLTFLoader().setKTX2Loader(ktx).setDRACOLoader(new DRACOLoader().setDecoderPath('lib/draco/')).setMeshoptDecoder(MeshoptDecoder);
@@ -60,7 +61,7 @@ async function zeigen(s,bleib){
   for(const c of obj.children.slice()){obj.remove(c);c.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of[o.material].flat()){for(const k in m)m[k]?.isTexture&&m[k].dispose();m.dispose()}}})}
   s.traverse(o=>{if(o.isMesh){const g=o.geometry,m=g.morphAttributes;g.morphAttributes={};g.computeBoundingBox();g.computeBoundingSphere();g.morphAttributes=m}});
   const b=new THREE.Box3().setFromObject(s),c=b.getCenter(V());half=b.getSize(V()).multiplyScalar(.5);const big=Math.max(half.x,half.y,half.z)*2||1;
-  orig=big>2.5||big<.04?.35/big:1;s.position.sub(c);obj.add(s);mund.modell(s,half);leben.modell(s,half);mund.wach=leben.kannBlick;$('sprechen').hidden=!mund.kann;knoepfe();if(!bleib)world.compose(V(),Q(),ONE.clone().multiplyScalar(orig));
+  orig=big>2.5||big<.04?.35/big:1;s.position.sub(c);obj.add(s);mund.modell(s,half);leben.modell(s,half);ueb.modell(s,renderer,orig);mund.wach=leben.kannBlick;$('sprechen').hidden=!mund.kann;knoepfe();if(!bleib)world.compose(V(),Q(),ONE.clone().multiplyScalar(orig));
 }
 
 // ---------- Zustand im Raum
@@ -166,6 +167,7 @@ function aboveMarker(){            // erster Platz: aufrecht über dem Marker, V
   let f=n.clone();if(Math.abs(n.y)>.8)f=u.clone().multiplyScalar(-Math.sign(n.y)||1);f.y=0;f.normalize();
   world.compose(p.clone().add(V(0,.13+half.y*k,0)),Q().setFromAxisAngle(UP,Math.atan2(f.x,f.z)),ONE.clone().multiplyScalar(k));
 }
+const uebSetzen=o=>{ueb.setzen(o);store('uebergang',ueb.z)};
 const act={
   raum:()=>setMode('raum'),marker:()=>setMode('marker'),links:()=>setMode('links'),rechts:()=>setMode('rechts'),
   kleiner:()=>scaleBy(1/1.1),groesser:()=>scaleBy(1.1),original:()=>scaleBy(1,orig),holen:toMe,gerade:upright,
@@ -173,6 +175,7 @@ const act={
   stumm:()=>{mund.aus();store('sprechen','aus');knoepfe()},mikro:async()=>{if(await mund.mikro())store('sprechen','mikro');else flash(mund.fehler,7000);knoepfe()},
   datei:async()=>{if(mund.modus==='datei'||mund.modus==='film')mund.aus();else if(film.src){if(session)filmZeigen();if(!await mund.film(film))flash(mund.fehler,6000)}else if(!mund.puffer&&!mund.blob)flash('Wähle zuerst auf der Startseite ein Video oder eine Tonaufnahme aus.',6000);else await mund.abspielen();knoepfe()},
   blick:()=>{leben.blickAn=!leben.blickAn;store('blick',leben.blickAn);mund.wach=leben.kannBlick&&leben.blickAn},fuehlen:()=>{leben.fuehlAn=!leben.fuehlAn;store('fuehlen',leben.fuehlAn)},
+  uebAus:()=>uebSetzen({an:false}),uebAn:()=>uebSetzen({an:true}),uebBreit:()=>uebSetzen({breite:(ueb.z.breite+1)%BREITEN.length}),dunkler:()=>uebSetzen({hell:Math.max(-8,ueb.z.hell-1)}),heller:()=>uebSetzen({hell:Math.min(8,ueb.z.hell+1)}),kuehler:()=>uebSetzen({warm:Math.max(-8,ueb.z.warm-1)}),waermer:()=>uebSetzen({warm:Math.min(8,ueb.z.warm+1)}),
   zu:()=>{panelOpen=false;placePuck(true)},auf:()=>{panelOpen=true;placePanel()},ende:()=>session?.end()};
 function view(){
   const now=performance.now(),h=now<hintTill?hint:'';
@@ -185,6 +188,8 @@ function view(){
     links:'Setz das Modell mit der anderen Hand an die richtige Stelle.',rechts:'Setz das Modell mit der anderen Hand an die richtige Stelle.'}[mode];
   const b=(id,label,o)=>({id,label,...o}),rows=[{head:'Festhängen'},{items:[b('raum','Im Raum',{on:mode==='raum'}),b('marker','Am Marker',{on:mode==='marker'})]},{items:[b('links','Controller links',{on:mode==='links',size:38}),b('rechts','Controller rechts',{on:mode==='rechts',size:38})]},
     {head:'Größe'},{items:[b('kleiner','–',{size:64,w:.6}),b('x',pct+' %',{plain:true,size:50}),b('groesser','+',{size:60,w:.6}),b('original','Normal',{w:1.1})]},{h:20,items:[]},{items:[b('holen','Zu mir holen'),b('gerade','Gerade stellen')]}];
+  const uz=ueb.z,vz=n=>n>0?'+'+n:n<0?'–'+-n:'0';rows.push({head:!uz.an?'Übergang nach unten':ueb.auto?'Übergang: Farbe kommt von der Kamera':`Übergang: Helligkeit ${vz(uz.hell)}, Wärme ${vz(uz.warm)}`},{items:[b('uebAus','Aus',{on:!uz.an,w:.7}),b('uebAn','Weich',{on:uz.an}),...(uz.an?[b('uebBreit',`Breite ${(BREITEN[uz.breite]*100).toFixed(1).replace('.',',')} cm`,{size:36,w:1.3})]:[])]});
+  if(uz.an)rows.push({items:[b('dunkler','Dunkler',{size:36}),b('heller','Heller',{size:36}),b('kuehler','Kühler',{size:36}),b('waermer','Wärmer',{size:36})]});
   if(mode==='marker')rows.push({items:[b('neuplatz','Über den Marker',{size:38}),b('messen','Neu einmessen',{size:38})]});
   const spielt=mund.modus==='datei'||mund.modus==='film';
   if(mund.kann)rows.splice(3,0,{head:mund.modus==='mikro'||mund.modus==='tab'?({nichts:'Sprechen: hört nichts, mach es lauter',Sprache:'Sprechen: hört Sprache','Geräusche':'Sprechen: hört nur Geräusche'})[mund.hoert()]:'Sprechen'},{items:[b('stumm','Aus',{on:mund.modus==='aus',w:.7}),mund.modus==='tab'?b('tab','Anderer Tab',{on:true,w:1.1,size:38}):b('mikro','Mikrofon',{on:mund.modus==='mikro',w:1.1}),b('datei',spielt?'Stoppen':film.src?'Video':'Aufnahme',{on:spielt,w:1.1})]});
@@ -260,7 +265,7 @@ renderer.setAnimationLoop((time,frame)=>{
     for(const h of hands.values())if(h.ok&&!locked(h)&&!h.src.hand&&!h.over){const a=h.src.gamepad?.axes||[],x=dead(a[2]),y=dead(a[3]);
       if(x||y){const p=V(),q=Q(),s=V();world.decompose(p,q,s);q.premultiply(Q().setFromAxisAngle(UP,x*dt*1.8));world.compose(p,q,s.multiplyScalar(Math.exp(-y*dt*.9)));h.stick=true;const P=parentMatrix();if(P)local.copy(P).invert().multiply(world)}else if(h.stick){h.stick=false;bind();if(mode==='raum'){dropAnchor();bind();setAnchor()}}}
   }
-  leinwand.visible=mund.modus==='film';obj.matrix.copy(world);obj.matrixWorldNeedsUpdate=true;leben.frame(dt,tasten(),head.p,world.getMaxScaleOnAxis(),grabbing());mund.zusatz=leben.w;mund.frame(dt);maske.zeig(gelenke);if(mund.modus==='datei'||mund.modus==='film')mund.ort(mund.modus==='film'?leinwand.position:V().setFromMatrixPosition(world),head.p,head.q);
+  leinwand.visible=mund.modus==='film';obj.matrix.copy(world);obj.matrixWorldNeedsUpdate=true;leben.frame(dt,tasten(),head.p,world.getMaxScaleOnAxis(),grabbing());ueb.frame(dt,marker,!grabbing()&&marker.visible(performance.now()));mund.zusatz=leben.w;mund.frame(dt);maske.zeig(gelenke);if(mund.modus==='datei'||mund.modus==='film')mund.ort(mund.modus==='film'?leinwand.position:V().setFromMatrixPosition(world),head.p,head.q);
   // Markerrahmen zeigen, solange das Menü offen ist
   outline.visible=mode==='marker'&&!!marker.pose&&panelOpen&&marker.visible(performance.now());if(outline.visible)outline.matrix.fromArray(marker.pose).scale(V(.09,.09,1));
   const showPanel=panelOpen||measuring;panel.mesh.visible=showPanel;puck.mesh.visible=!showPanel;
@@ -293,7 +298,7 @@ async function start(){
     session=s;s.addEventListener('end',()=>{session=null;space=null;marker.stop();measuring=false;for(const k of[...hands.keys()])dropInput(k);anchor=null;anchorM=null;mode='raum';$('start').disabled=false;renderer.setPixelRatio(1);$('bild').width=1;kamera()});
     for(const k of['select','squeeze']){s.addEventListener(k+'start',e=>down(e.inputSource,k));s.addEventListener(k+'end',e=>up(e.inputSource,k))}
     firstFrame=true;panelOpen=true;mode='raum';obj.visible=true;if(mund.kann&&mund.modus==='aus'&&read('sprechen')==='mikro')darfMikro().then(ok=>ok&&act.mikro());
-    await renderer.xr.setSession(s);fein=0;grenze=1;ruckelt=ruhe=0;try{const l=renderer.xr.getBaseLayer();if(l&&'quality'in l)l.quality='graphics-optimized'}catch{}      // Schärfefilter der Brille
+    await renderer.xr.setSession(s);fein=0;grenze=1;ruckelt=ruhe=0;
     space=renderer.xr.getReferenceSpace();space.addEventListener?.('reset',()=>marker.reset());
     if(s.supportedFrameRates?.includes?.(72)||[...(s.supportedFrameRates||[])].includes(72))s.updateTargetFrameRate?.(72).catch(()=>{});
   }catch(e){console.error(e);say(e.name==='NotAllowedError'?'Die Brille hat den Start abgelehnt. Tippe noch einmal auf den Knopf.':'Der Raummodus ließ sich nicht starten: '+e.message,true);$('start').disabled=false}
@@ -320,7 +325,7 @@ let pause=false;addEventListener('visibilitychange',async()=>{if(session)return;
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();if(e.dataTransfer.files.length)ladenAlle(e.dataTransfer.files)});
 
 // ---------- Start
-let P=null;leben.blickAn=read('blick')??true;leben.fuehlAn=read('fuehlen')??true;
+let P=null;leben.blickAn=read('blick')??true;leben.fuehlAn=read('fuehlen')??true;ueb.setzen(read('uebergang')||{});
 async function entsperren(code){
   $('auf').disabled=true;say('Modell wird geladen …');
   try{if(!renderer.extensions.has('WEBGL_compressed_texture_astc'))throw new Error('Das mitgelieferte Modell läuft nur auf der Quest und auf neueren Macs. Wähle hier stattdessen deine GLB-Datei aus.');const f=await oeffnen(P,code,x=>say(`Modell wird geladen … ${Math.round(x*100)} %`));store('code',code);await laden(f);}
@@ -334,4 +339,4 @@ $('schloss').onsubmit=e=>{e.preventDefault();entsperren($('code').value)};
   else if(P){$('schloss').hidden=false;const c=location.hash.slice(1)||read('code');if(c)await entsperren(c)}
   if(!loaded&&!$('info').textContent)say(xrOk?'':'Den Raummodus gibt es nur im Browser der Quest.');
 })();
-self.app={get s(){return{session,mode,loaded,panelOpen,measuring,world:world.toArray(),marker,tracked,hands,panel,puck,head,half,orig,anchor,hint,mund,leben,maske,camera,renderer,scene,obj}},act,laden,klick:click,V:THREE.Vector3};
+self.app={get s(){return{session,mode,loaded,panelOpen,measuring,world:world.toArray(),marker,tracked,hands,panel,puck,head,half,orig,anchor,hint,mund,leben,ueb,maske,camera,renderer,scene,obj}},act,laden,klick:click,V:THREE.Vector3};
