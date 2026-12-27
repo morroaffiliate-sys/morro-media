@@ -8,6 +8,7 @@ import {Panel,PEACH,RED} from './panel.js';
 import {Marker} from './marker.js';
 import {merken,holen,plan,oeffnen} from './tresor.js';
 import {Sprechen} from './sprechen.js';
+import {Leben,Handmaske,GELENKE,SPITZEN} from './leben.js';
 
 const $=i=>document.getElementById(i),V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),Q=()=>new THREE.Quaternion(),M=()=>new THREE.Matrix4(),UP=V(0,1,0),ONE=V(1,1,1);
 const say=(t,bad)=>{$('info').textContent=t;$('info').classList.toggle('bad',!!bad)};
@@ -18,7 +19,7 @@ renderer.setClearColor(0,0);renderer.xr.enabled=true;renderer.xr.setReferenceSpa
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(28,1,.02,60);
 scene.add(new THREE.HemisphereLight(0xffffff,0xb9a79d,1.6));const sun=new THREE.DirectionalLight(0xffffff,1.4);sun.position.set(1,2,2);scene.add(sun);
 const obj=new THREE.Group();obj.matrixAutoUpdate=false;scene.add(obj);           // das, was man greift
-let half=V(.12,.16,.13),orig=1,loaded=null;const mund=new Sprechen();
+let half=V(.12,.16,.13),orig=1,loaded=null;const mund=new Sprechen(),leben=new Leben(),maske=new Handmaske(scene);mund.zusatz=leben.w;mund.neigung=leben.rot;
 
 const ktx=new KTX2Loader().setTranscoderPath('lib/basis/').detectSupport(renderer);
 const loader=new GLTFLoader().setKTX2Loader(ktx).setDRACOLoader(new DRACOLoader().setDecoderPath('lib/draco/')).setMeshoptDecoder(MeshoptDecoder);
@@ -45,7 +46,7 @@ async function zeigen(s){
   for(const c of obj.children.slice()){obj.remove(c);c.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of[o.material].flat()){for(const k in m)m[k]?.isTexture&&m[k].dispose();m.dispose()}}})}
   s.traverse(o=>{if(o.isMesh){const g=o.geometry,m=g.morphAttributes;g.morphAttributes={};g.computeBoundingBox();g.computeBoundingSphere();g.morphAttributes=m}});
   const b=new THREE.Box3().setFromObject(s),c=b.getCenter(V());half=b.getSize(V()).multiplyScalar(.5);const big=Math.max(half.x,half.y,half.z)*2||1;
-  orig=big>2.5||big<.04?.35/big:1;s.position.sub(c);obj.add(s);mund.modell(s,half);$('sprechen').hidden=!mund.kann;knoepfe();world.compose(V(),Q(),ONE.clone().multiplyScalar(orig));
+  orig=big>2.5||big<.04?.35/big:1;s.position.sub(c);obj.add(s);mund.modell(s,half);leben.modell(s,half);mund.wach=leben.kannBlick;$('sprechen').hidden=!mund.kann;knoepfe();world.compose(V(),Q(),ONE.clone().multiplyScalar(orig));
 }
 
 // ---------- Zustand im Raum
@@ -67,7 +68,7 @@ const lockedSide=()=>mode==='links'?'left':mode==='rechts'?'right':null;
 const locked=h=>h.src.handedness===lockedSide()&&!h.src.hand;
 
 // ---------- Festhängen
-let tracked=[];                     // alle verfolgten Quellen dieser Bildwiederholung, auch abgelegte Controller
+let gelenke=[];let tracked=[];                     // alle verfolgten Quellen dieser Bildwiederholung, auch abgelegte Controller
 function parentMatrix(){
   if(mode==='raum')return anchorM||M();
   if(mode==='marker')return marker.pose?M().fromArray(marker.pose):null;
@@ -152,6 +153,7 @@ const act={
   messen:()=>{marker.recalibrate();measuring=true;hadParent=false},abbruch:()=>setMode('raum'),neuplatz:()=>{if(marker.pose){aboveMarker();bind()}},
   stumm:()=>{mund.aus();store('sprechen','aus');knoepfe()},mikro:async()=>{if(await mund.mikro())store('sprechen','mikro');else flash(mund.fehler,7000);knoepfe()},
   datei:async()=>{if(mund.modus==='datei')mund.aus();else if(!mund.puffer&&!mund.blob)flash('Wähle zuerst auf der Startseite eine Tonaufnahme aus.',6000);else await mund.abspielen();knoepfe()},
+  blick:()=>{leben.blickAn=!leben.blickAn;store('blick',leben.blickAn);mund.wach=leben.kannBlick&&leben.blickAn},fuehlen:()=>{leben.fuehlAn=!leben.fuehlAn;store('fuehlen',leben.fuehlAn)},
   zu:()=>{panelOpen=false;placePuck(true)},auf:()=>{panelOpen=true;placePanel()},ende:()=>session?.end()};
 function view(){
   const now=performance.now(),h=now<hintTill?hint:'';
@@ -166,6 +168,7 @@ function view(){
     {head:'Größe'},{items:[b('kleiner','–',{size:64,w:.6}),b('x',pct+' %',{plain:true,size:50}),b('groesser','+',{size:60,w:.6}),b('original','Original',{w:1.1})]},{h:20,items:[]},{items:[b('holen','Zu mir holen'),b('gerade','Gerade stellen')]}];
   if(mode==='marker')rows.push({items:[b('neuplatz','Über den Marker',{size:38}),b('messen','Neu einmessen',{size:38})]});
   if(mund.kann)rows.splice(3,0,{head:mund.modus==='mikro'?'Sprechen: hört gerade zu':'Sprechen'},{items:[b('stumm','Aus',{on:mund.modus==='aus',w:.7}),b('mikro','Mikrofon',{on:mund.modus==='mikro',w:1.1}),b('datei',mund.modus==='datei'?'Stoppen':'Aufnahme',{on:mund.modus==='datei',w:1.1})]});
+  rows.splice(mund.kann?5:3,0,{head:'Reaktionen'},{items:[...(leben.kannBlick?[b('blick','Blickkontakt',{on:leben.blickAn})]:[]),b('fuehlen','Berührung',{on:leben.fuehlAn})]});
   rows.push({items:[b('zu','Menü zuklappen'),b('ende','Beenden',{red:true})]});return{title,note,rows};
 }
 function placePanel(){const a=inFront(.72),r=V(1,0,0).applyQuaternion(Q().setFromAxisAngle(UP,a.yaw));panel.mesh.position.copy(a.p).addScaledVector(r,-.34);panel.mesh.position.y=head.p.y-.16;faceMe(panel.mesh)}
@@ -177,13 +180,14 @@ function click(id,h){if(performance.now()-clicked<180)return;clicked=performance
 // ---------- jede Bildwiederholung
 const tmp=M();
 function readInputs(frame,dt){
-  tracked=[];const live=new Set,srcs=[...session.inputSources],extra=session.trackedSources?[...session.trackedSources]:[];
+  tracked=[];gelenke=[];const live=new Set,srcs=[...session.inputSources],extra=session.trackedSources?[...session.trackedSources]:[];
   for(const s of[...srcs,...extra]){if(s.gripSpace){const p=frame.getPose(s.gripSpace,space);if(p)tracked.push({side:s.handedness,hand:!!s.hand,m:M().fromArray(p.transform.matrix)})}}
   for(const s of srcs){
     if(s.targetRayMode!=='tracked-pointer'&&!s.hand&&s.targetRayMode!=='gaze'&&s.targetRayMode!=='transient-pointer')continue;live.add(s);const h=input(s);
     const r=frame.getPose(s.targetRaySpace,space),g=s.gripSpace&&frame.getPose(s.gripSpace,space);h.ok=!!r&&(!!g||!s.gripSpace);if(!h.ok){h.line.visible=h.dot.visible=false;continue}
     tmp.fromArray(r.transform.matrix);const o=V().setFromMatrixPosition(tmp),d=V(0,0,-1).transformDirection(tmp);
     const G=M().fromArray((g||r).transform.matrix),p=V(),q=Q(),sc=V();G.decompose(p,q,sc);
+    h.finger=null;if(s.hand){const J=GELENKE.map(n=>{const j=s.hand.get?.(n),q=j&&frame.getJointPose?.(j,space);return q?{p:V(q.transform.position.x,q.transform.position.y,q.transform.position.z),r:q.radius||.008}:null});if(J[9]){gelenke.push(J);h.finger=J}}
     if(s.hand){                     // Hände zittern etwas: glätten und den Punkt zwischen Daumen und Zeigefinger nehmen
       const a=s.hand.get?.('thumb-tip'),b=s.hand.get?.('index-finger-tip'),pa=a&&frame.getJointPose?.(a,space),pb=b&&frame.getJointPose?.(b,space);
       if(pa&&pb)p.set((pa.transform.position.x+pb.transform.position.x)/2,(pa.transform.position.y+pb.transform.position.y)/2,(pa.transform.position.z+pb.transform.position.z)/2);
@@ -201,7 +205,7 @@ function pointers(){
     const a=panel.hit(h.ray.o,h.ray.d),b=puck.hit(h.ray.o,h.ray.d),t=h.grab?null:a||b;h.over=t?{id:t.id,panel:!!a}:null;
     if(t?.id)(a?panel:puck).hot=t.id;
     const len=t?t.t:h.grab?null:rayBox(h.ray.o,h.ray.d);h.on=!t&&len!=null;
-    h.line.visible=!h.grab&&(t||len!=null&&len>.05);if(h.line.visible){h.line.position.copy(h.ray.o);h.line.quaternion.setFromUnitVectors(V(0,0,-1),h.ray.d);h.line.scale.set(1,1,len)}
+    h.line.visible=!h.grab&&(t||len!=null&&len>(h.src.hand?.3:.12));if(h.line.visible){h.line.position.copy(h.ray.o);h.line.quaternion.setFromUnitVectors(V(0,0,-1),h.ray.d);h.line.scale.set(1,1,len)}
     h.dot.visible=!!t;if(t)h.dot.position.copy(t.point);
     const btn=h.src.gamepad?.buttons,ax=!!btn?.[4]?.pressed;if(ax&&!h.ax){panelOpen?act.zu():act.auf()}h.ax=ax;     // A oder X klappt das Menü auf und zu
   }
@@ -212,6 +216,9 @@ function down(src,kind){
   if(measuring)return;
   if(kind==='squeeze'&&!src.hand||h.on||near(h)){h.kind=kind;startGrab(h)}
 }
+// Fingerspitzen und Controllerspitzen, die das Modell berühren können
+function tasten(){const r=[];let n=0;for(const h of hands.values()){n++;if(!h.ok||h.grab||locked(h))continue;const id=h.src.handedness+(h.src.hand?'h':'c');
+  if(h.finger)for(const i of SPITZEN){const j=h.finger[i];if(j)r.push({id:id+i,p:j.p,r:Math.min(j.r,.009)})}else if(!h.src.hand)r.push({id,p:h.ray.o,r:.012,puls:(a,ms)=>buzz(h.src,a,ms)})}return r}
 const up=(src,kind)=>{const h=hands.get(src);if(h?.grab&&h.kind===kind)endGrab(h)};
 let slow=0;
 renderer.setAnimationLoop((time,frame)=>{
@@ -232,7 +239,7 @@ renderer.setAnimationLoop((time,frame)=>{
     for(const h of hands.values())if(h.ok&&!locked(h)&&!h.src.hand&&!h.over){const a=h.src.gamepad?.axes||[],x=dead(a[2]),y=dead(a[3]);
       if(x||y){const p=V(),q=Q(),s=V();world.decompose(p,q,s);q.premultiply(Q().setFromAxisAngle(UP,x*dt*1.8));world.compose(p,q,s.multiplyScalar(Math.exp(-y*dt*.9)));h.stick=true;const P=parentMatrix();if(P)local.copy(P).invert().multiply(world)}else if(h.stick){h.stick=false;bind();if(mode==='raum'){dropAnchor();bind();setAnchor()}}}
   }
-  obj.matrix.copy(world);obj.matrixWorldNeedsUpdate=true;mund.frame(dt);if(mund.modus==='datei')mund.ort(V().setFromMatrixPosition(world),head.p,head.q);
+  obj.matrix.copy(world);obj.matrixWorldNeedsUpdate=true;leben.frame(dt,tasten(),head.p,world.getMaxScaleOnAxis(),grabbing());mund.zusatz=leben.w;mund.frame(dt);maske.zeig(gelenke);if(mund.modus==='datei')mund.ort(V().setFromMatrixPosition(world),head.p,head.q);
   // Markerrahmen zeigen, solange das Menü offen ist
   outline.visible=mode==='marker'&&!!marker.pose&&panelOpen&&marker.visible(performance.now());if(outline.visible)outline.matrix.fromArray(marker.pose).scale(V(.09,.09,1));
   const showPanel=panelOpen||measuring;panel.mesh.visible=showPanel;puck.mesh.visible=!showPanel;
@@ -248,12 +255,14 @@ function flat(t){
   const c=$('bild'),w=c.clientWidth,h=c.clientHeight;if(!w||!h)return;const r=Math.min(2,devicePixelRatio||1);
   if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){renderer.setPixelRatio(r);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
   panel.mesh.visible=puck.mesh.visible=outline.visible=false;obj.visible=!!loaded;
-  const fd=Math.min(.1,(t-flatT)/1000||.016);flatT=t;mund.frame(fd);if(mund.modus==='datei')mund.ort(V(0,0,-.8),V(),Q());if(drag==null&&mund.modus==='aus')turn+=reduced?0:.0035;else if(mund.modus!=='aus')turn*=.96;const s=world.getMaxScaleOnAxis()||1,R=half.length()*orig;
+  const fd=Math.min(.1,(t-flatT)/1000||.016);flatT=t;maske.zeig([]);const tipp=stups&&t-stups.t<420?[{id:'maus',p:stups.p.clone().addScaledVector(stups.n,.03-.042*Math.sin(Math.min(1,(t-stups.t)/420)*Math.PI)),r:.009}]:[];leben.frame(fd,tipp,zeiger||camera.position,orig);mund.zusatz=leben.w;mund.frame(fd);if(mund.modus==='datei')mund.ort(V(0,0,-.8),V(),Q());if(drag==null&&mund.modus==='aus')turn+=reduced?0:.0035;else if(mund.modus!=='aus')turn*=.96;const s=world.getMaxScaleOnAxis()||1,R=half.length()*orig;
   obj.matrix.compose(V(),Q().setFromAxisAngle(UP,Math.sin(turn)*.75+yaw),ONE.clone().multiplyScalar(orig));obj.matrixWorldNeedsUpdate=true;
   camera.position.set(0,R*.05,R/Math.sin(THREE.MathUtils.degToRad(14))/Math.min(1,camera.aspect*1.15));camera.lookAt(0,0,0);renderer.render(scene,camera);
 }
-let drag=null,yaw=0;const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-$('bild').onpointerdown=e=>{drag=e.clientX;$('bild').setPointerCapture(e.pointerId)};$('bild').onpointermove=e=>{if(drag!=null){yaw+=(e.clientX-drag)*.01;drag=e.clientX}};$('bild').onpointerup=$('bild').onpointercancel=()=>drag=null;
+let drag=null,yaw=0,stups=null,zeiger=null,weg=0;const strahl=new THREE.Raycaster();
+const aufBild=e=>{const r=$('bild').getBoundingClientRect();strahl.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera)};
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+$('bild').onpointerdown=e=>{drag=e.clientX;weg=0;$('bild').setPointerCapture(e.pointerId)};$('bild').onpointermove=e=>{aufBild(e);zeiger=e.pointerType==='mouse'?strahl.ray.at(camera.position.length()*.55,V()):null;if(drag!=null){weg+=Math.abs(e.clientX-drag);yaw+=(e.clientX-drag)*.01;drag=e.clientX}};$('bild').onpointerup=e=>{drag=null;if(weg<6){aufBild(e);const t=strahl.intersectObject(obj,true).find(t=>t.object.visible&&t.face);if(t)stups={p:t.point,n:strahl.ray.direction.clone().negate(),t:flatT}}};$('bild').onpointercancel=()=>drag=null;$('bild').onpointerleave=()=>zeiger=null;
 
 let xrOk=null;
 async function start(){
@@ -272,7 +281,7 @@ $('kamera').onclick=async()=>{try{const s=await navigator.mediaDevices.getUserMe
 $('start').onclick=start;
 // Sprechen auf der Startseite ausprobieren
 async function darfMikro(){try{return(await navigator.permissions.query({name:'microphone'})).state==='granted'}catch{return false}}
-function knoepfe(){$('mikro').textContent=mund.modus==='mikro'?'Mikrofon ausschalten':'Mikrofon einschalten und Sprechen testen';$('spiel').hidden=!mund.name;$('spiel').textContent=mund.modus==='datei'?'Aufnahme stoppen':'Aufnahme abspielen: '+mund.name;$('sinfo').textContent=mund.modus==='mikro'?'Sprich jetzt. Der Ton bleibt auf diesem Gerät und wird nicht gespeichert.':''}
+function knoepfe(){$('mikro').textContent=mund.modus==='mikro'?'Mikrofon ausschalten':'Mikrofon einschalten und mitsprechen lassen';$('spiel').hidden=!mund.name;$('spiel').textContent=mund.modus==='datei'?'Aufnahme stoppen':'Aufnahme abspielen: '+mund.name;$('sinfo').textContent=mund.modus==='mikro'?'Sprich jetzt oder spiel daneben ein Video ab. Der Ton bleibt auf diesem Gerät und wird nicht gespeichert.':''}
 $('mikro').onclick=async()=>{if(mund.modus==='mikro')act.stumm();else{await act.mikro();if(mund.fehler)say(mund.fehler,true);else say('')}};
 $('spiel').onclick=()=>act.datei();
 $('ton').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{say('');await mund.laden(f,f.name.replace(/\.[^.]+$/,''));merken('ton',{name:f.name,blob:f}).catch(()=>{});await mund.abspielen()}catch(x){say(x.message,true)}knoepfe()};
@@ -281,7 +290,7 @@ addEventListener('visibilitychange',()=>{if(document.hidden&&!session&&mund.modu
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)laden(f)});
 
 // ---------- Start
-let P=null;
+let P=null;leben.blickAn=read('blick')??true;leben.fuehlAn=read('fuehlen')??true;
 async function entsperren(code){
   $('auf').disabled=true;say('Modell wird geladen …');
   try{if(!renderer.extensions.has('WEBGL_compressed_texture_astc'))throw new Error('Das mitgelieferte Modell läuft nur auf der Quest und auf neueren Macs. Wähle hier stattdessen deine GLB-Datei aus.');const f=await oeffnen(P,code,x=>say(`Modell wird geladen … ${Math.round(x*100)} %`));store('code',code);await laden(f);}
@@ -295,4 +304,4 @@ $('schloss').onsubmit=e=>{e.preventDefault();entsperren($('code').value)};
   else if(P){$('schloss').hidden=false;const c=location.hash.slice(1)||read('code');if(c)await entsperren(c)}
   if(!loaded&&!$('info').textContent)say(xrOk?'':'Den Raummodus gibt es nur im Browser der Quest.');
 })();
-self.app={get s(){return{session,mode,loaded,panelOpen,measuring,world:world.toArray(),marker,tracked,hands,panel,puck,head,half,orig,anchor,hint,mund}},act,laden,V:THREE.Vector3};
+self.app={get s(){return{session,mode,loaded,panelOpen,measuring,world:world.toArray(),marker,tracked,hands,panel,puck,head,half,orig,anchor,hint,mund,leben,maske,camera,renderer,scene,obj}},act,laden,V:THREE.Vector3};

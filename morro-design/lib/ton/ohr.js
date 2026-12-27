@@ -1,7 +1,7 @@
 // Lauterkennung im Ton-Thread: 16 kHz, 26 Mel-Bänder, kleines neuronales Netz, 100 Mal pro Sekunde
-const SR=16000,WIN=400,HOP=160,NF=512,NB=26,VOR=9;
+const SR=16000,WIN=400,HOP=160,NF=512,NB=26;
 class Ohr extends AudioWorkletProcessor{
-  constructor(o){super();const p=o.processorOptions,w=new Float32Array(p.netz);let i=0;const nimm=n=>w.subarray(i,i+=n),H=p.form;this.H=H;this.nach=p.nach;this.ctxN=VOR+p.nach+1;this.W=[];this.B=[];
+  constructor(o){super();const p=o.processorOptions,w=new Float32Array(p.netz);let i=0;const nimm=n=>w.subarray(i,i+=n),H=p.form;this.H=H;this.vor=p.vor;this.ctxN=p.vor+p.nach+1;this.W=[];this.B=[];
     for(let l=0;l<3;l++)this.W.push(nimm(H[l]*H[l+1]));for(let l=0;l<3;l++)this.B.push(nimm(H[l+1]));this.h=H.map(n=>new Float32Array(n));
     this.hann=Float32Array.from({length:WIN},(_,n)=>.5-.5*Math.cos(2*Math.PI*n/WIN));const mel=f=>2595*Math.log10(1+f/700),inv=m=>700*(10**(m/2595)-1),a=mel(80),b=mel(7400),P=Array.from({length:NB+2},(_,k)=>inv(a+(b-a)*k/(NB+1))*NF/SR);
     this.bank=Array.from({length:NB},(_,k)=>{const r=[];for(let j=0;j<=NF/2;j++){const v=Math.min((j-P[k])/(P[k+1]-P[k]),(P[k+2]-j)/(P[k+2]-P[k+1]),1);if(v>0)r.push([j,v])}return r});
@@ -19,7 +19,7 @@ class Ohr extends AudioWorkletProcessor{
     const h=this.h;for(let k=0;k<this.ctxN;k++)h[0].set(V[k],k*(NB+1));
     for(let l=0;l<3;l++){const a=h[l],z=h[l+1],W=this.W[l],n=z.length;z.set(this.B[l]);for(let i=0;i<a.length;i++){const x=a[i];if(x!==0)for(let j=0,k=i*n;j<n;j++)z[j]+=x*W[k+j]}if(l<2)for(let j=0;j<n;j++)if(z[j]<0)z[j]=0}
     const z=h[3];let mx=-1e9,s=0;for(const x of z)if(x>mx)mx=x;const p=new Float32Array(z.length);for(let j=0;j<p.length;j++)s+=p[j]=Math.exp(z[j]-mx);for(let j=0;j<p.length;j++)p[j]/=s;
-    this.port.postMessage({p,laut:(V[VOR][NB]+1)/2,db:e*4.343,t:currentTime})}
+    this.port.postMessage({p,laut:(V[this.vor][NB]+1)/2,db:e*4.343,t:currentTime})}
   process(ins){if(this.weg)return false;const c=ins[0];const n=c[0]?.length||128;if(this.nEin+n>this.ein.length){const k=Math.floor(this.pos)-this.len;this.ein.copyWithin(0,k,this.nEin);this.nEin-=k;this.pos-=k}
     if(c.length)for(let i=0;i<n;i++){let s=0;for(const k of c)s+=k[i];this.ein[this.nEin+i]=s/c.length}else this.ein.fill(0,this.nEin,this.nEin+n);this.nEin+=n;
     while(this.pos<this.nEin-1){const i=Math.floor(this.pos),f=this.pos-i;let s=0;for(let k=0;k<this.len;k++){const j=Math.round((k+f)*32);if(j<this.fir.length)s+=this.ein[i-k]*this.fir[j]}this.aus.copyWithin(0,1);this.aus[WIN-1]=s;this.pos+=this.q;if(++this.seit===HOP){this.seit=0;this.bild()}}

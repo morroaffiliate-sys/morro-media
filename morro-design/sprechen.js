@@ -25,7 +25,7 @@ const VIS=['aa','E','I','O','U','PP','SS','TH','DD','FF','kk','nn','RR','CH','si
 const AUCH={mouthStretch:['mouthSmileLeft','mouthSmileRight'],mouthUpperUp:['mouthUpperUpLeft','mouthUpperUpRight'],tongueUp:[]};
 
 export class Sprechen{
-  constructor(){this.teile=[];this.kann=false;this.modus='aus';this.fehler='';this.puffer=this.blob=null;this.name='';this.uhr=()=>performance.now();this.w={};this.ziel=new Float32Array(17);this.laut=0;this.stand=0;this.blink=2.5;this.zeit=0;this.wurzel=null;this.nick=0;this.betont=0}
+  constructor(){this.teile=[];this.kann=false;this.modus='aus';this.fehler='';this.puffer=this.blob=null;this.name='';this.uhr=()=>performance.now();this.w={};this.ziel=new Float32Array(17);this.laut=0;this.stand=0;this.blink=2.5;this.zeit=0;this.wurzel=null;this.nick=0;this.betont=0;this.sicher=.42;this.zusatz={};this.neigung=null;this.wach=false}
   modell(scene,half){
     this.teile=[];this.wurzel=scene;this.basis=scene.position.clone();this.half=half;const all=new Set;
     scene.traverse(o=>{if(o.isMesh&&o.morphTargetDictionary){this.teile.push(o);for(const k in o.morphTargetDictionary)all.add(k)}});
@@ -33,22 +33,24 @@ export class Sprechen{
   }
   async wecken(){                    // muss aus einem Tippen heraus aufgerufen werden
     this.ctx??=new AudioContext({latencyHint:'interactive'});if(this.ctx.state!=='running')await this.ctx.resume().catch(()=>{});
-    this.bereit??=(async()=>{const c=this.ctx,b=new URL('./lib/ton/',import.meta.url).href,[,r]=await Promise.all([c.audioWorklet.addModule(b+'ohr.js'),fetch(b+'netz.bin')]);if(!r.ok)throw new Error('Die Lauterkennung fehlt.');
-      const a=await r.arrayBuffer(),k=new Uint32Array(a,0,8),n=k[0],h=this.ohr=new AudioWorkletNode(c,'morro-ohr',{numberOfInputs:1,numberOfOutputs:0,processorOptions:{nach:k[1],form:[...k.slice(2,2+n)],netz:a.slice(32)}});
-      h.port.onmessage=e=>this.hoeren(e.data);
+    this.bereit??=(async()=>{const c=this.ctx,b=new URL('./lib/ton/',import.meta.url).href;await c.audioWorklet.addModule(b+'ohr.js');
+      // zwei Netze: eines ohne Verzug fürs Mithören, eines mit Vorausschau für Aufnahmen
+      const netz=async f=>{const r=await fetch(b+f);if(!r.ok)throw new Error('Die Lauterkennung fehlt.');const a=await r.arrayBuffer(),k=new Uint32Array(a,0,8),h=new AudioWorkletNode(c,'morro-ohr',{numberOfInputs:1,numberOfOutputs:0,processorOptions:{nach:k[1],vor:k[6],form:[...k.slice(2,2+k[0])],netz:a.slice(32)}});h.port.onmessage=e=>{if(this.ohr===h)this.hoeren(e.data)};return h};
+      [this.ohrLive,this.ohrDatei]=await Promise.all([netz('netz_live.bin'),netz('netz.bin')]);
       this.pan=new PannerNode(c,{panningModel:'HRTF',distanceModel:'inverse',refDistance:.9,rolloffFactor:.8});this.pan.connect(c.destination);this.spaet=new DelayNode(c,{delayTime:.12});this.spaet.connect(this.pan);
     })().catch(e=>{this.bereit=null;throw e});
     return this.bereit
   }
-  hoeren(d){this.ziel=d.p;this.laut=d.db<-62?0:d.laut;this.gehoert=this.uhr()}
+  // reine Musik klingt für das Netz unentschlossen, Sprache eindeutig: danach geht der Mund auf oder bleibt ruhig
+  hoeren(d){this.ziel=d.p;const s=1-d.p[14];let m=0;for(let v=0;v<17;v++)if(v!==14&&d.p[v]>m)m=d.p[v];if(s>.05)this.sicher+=(m/s-this.sicher)*.0124*s;this.laut=d.db<-68?0:d.laut;this.gehoert=this.uhr()}
   async mikro(){
     this.aus();this.fehler='';
-    try{await this.wecken();this.strom=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:true}});this.quelle=this.ctx.createMediaStreamSource(this.strom);this.quelle.connect(this.ohr);this.ohr.port.postMessage('neu');this.modus='mikro';return true}
+    try{await this.wecken();this.strom=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});this.ohr=this.ohrLive;this.quelle=this.ctx.createMediaStreamSource(this.strom);this.quelle.connect(this.ohr);this.ohr.port.postMessage('neu');this.sicher=.42;this.modus='mikro';return true}
     catch(e){console.error(e);this.fehler=e.name==='NotAllowedError'?'Das Mikrofon ist gesperrt. Erlaube es auf der Startseite.':e.name==='NotFoundError'?'Es wurde kein Mikrofon gefunden.':'Das Mikrofon ließ sich nicht starten.';this.aus();return false}
   }
   async laden(blob,name){await this.wecken();try{this.puffer=await this.ctx.decodeAudioData(await blob.arrayBuffer())}catch{throw new Error('Diese Tondatei lässt sich nicht lesen. Nimm am besten MP3, M4A oder WAV.')}this.name=name}
   async abspielen(){
-    this.aus();if(!this.puffer&&this.blob)await this.laden(this.blob,this.name);if(!this.puffer)return false;await this.wecken();const q=this.quelle=new AudioBufferSourceNode(this.ctx,{buffer:this.puffer});q.connect(this.ohr);q.connect(this.spaet);q.onended=()=>{if(this.quelle===q)this.aus()};q.start();this.ohr.port.postMessage('neu');this.modus='datei';return true
+    this.aus();if(!this.puffer&&this.blob)await this.laden(this.blob,this.name);if(!this.puffer)return false;await this.wecken();const q=this.quelle=new AudioBufferSourceNode(this.ctx,{buffer:this.puffer});this.ohr=this.ohrDatei;q.connect(this.ohr);q.connect(this.spaet);q.onended=()=>{if(this.quelle===q)this.aus()};q.start();this.ohr.port.postMessage('neu');this.sicher=.42;this.modus='datei';return true
   }
   aus(){const q=this.quelle;this.quelle=null;if(q){q.onended=null;try{q.stop?.()}catch{}q.disconnect()}this.strom?.getTracks().forEach(t=>t.stop());this.strom=null;this.modus='aus';this.laut=0}
   ort(p,ohr,q){                     // Klang kommt von dort, wo das Modell steht
@@ -57,21 +59,24 @@ export class Sprechen{
   }
   frame(dt){
     if(!this.kann)return;const an=this.modus!=='aus',jetzt=this.uhr(),z={},p=this.ziel,laut=an&&jetzt-(this.gehoert||0)<200?this.laut:0;this.zeit+=dt;
-    const reden=laut>0||p[14]<.5&&an&&jetzt-(this.gehoert||0)<200?(1-p[14]*.8):0,zu=clamp((p[5]-.12)*2.1)*reden,lz=clamp((p[9]-.12)*1.7)*reden*(1-zu);
+    const tor=.06+.94*step(this.sicher,.27,.37);const reden=tor*(laut>0||p[14]<.5&&an&&jetzt-(this.gehoert||0)<200?(1-p[14]*.8):0),zu=clamp((p[5]-.12)*2.1)*reden,lz=clamp((p[9]-.12)*1.7)*reden*(1-zu);
     if(this.eigen)for(let v=0;v<17;v++){if(v!==14)mix(z,VIS[NAH[v]],p[v]*reden)}
     else{for(let v=0;v<17;v++)if(v!==5&&v!==9)for(const k in LAUT[v])mix(z,k,LAUT[v][k]*p[v]*reden*(1-zu)*(k==='jawOpen'?(.58+.46*laut)*(1-.75*lz):k==='tongueUp'?1:1-.6*lz)*1.12);
       z.mouthClose=zu;mix(z,'mouthRollLower',lz);mix(z,'mouthUpperUp',lz*.3)}
     // Augen, Brauen und Haltung, damit es lebendig wirkt
+    if(an||this.wach){
+      this.blink-=dt;if(this.blink<-.22)this.blink=Math.random()<.14?.12:1.8+Math.random()*3.6;const b=this.blink<0?Math.min(1,-this.blink/.07)*(1-clamp((-this.blink-.10)/.12)):0;z.eyeBlinkLeft=z.eyeBlinkRight=b}
     if(an){
-      this.blink-=dt;if(this.blink<-.22)this.blink=Math.random()<.14?.12:1.8+Math.random()*3.6;const b=this.blink<0?Math.min(1,-this.blink/.07)*(1-clamp((-this.blink-.10)/.12)):0;z.eyeBlinkLeft=z.eyeBlinkRight=b;
       this.betont+=((laut>.8?1:0)-this.betont)*(1-Math.exp(-dt*2.2));z.browInnerUp=this.betont*.5;
     }else this.betont=0;
-    const W=this.w;for(const k of new Set([...Object.keys(W),...Object.keys(z)])){
-      const t=z[k]||0,c=W[k]||0,auge=k.startsWith('eye'),tau=auge?.001:k==='browInnerUp'?.12:k==='mouthClose'||k==='mouthRollLower'?(t>c?.028:.05):k==='jawOpen'&&zu>.35?.028:t>c?.045:.07;W[k]=c+(t-c)*(1-Math.exp(-dt/tau));if(W[k]<.0005&&!t)W[k]=0}
+    // Berührung und Blick dazumischen
+    const x=this.zusatz;for(const k in x){const v=x[k]||0,c=z[k]||0;z[k]=k==='jawOpen'?Math.min(1,c+v*(1-c)):Math.max(c,v)}if(x.mouthClose)z.jawOpen=(z.jawOpen||0)*(1-x.mouthClose);
+    const fix=this.modus==='mikro'?.45:1,W=this.w;for(const k of new Set([...Object.keys(W),...Object.keys(z)])){
+      const t=z[k]||0,c=W[k]||0,auge=k.startsWith('eye'),tau=auge?.012:k==='browInnerUp'?.1:fix*(k==='mouthClose'||k==='mouthRollLower'?(t>c?.028:.05):k==='jawOpen'&&zu>.35?.028:t>c?.045:.07);W[k]=c+(t-c)*(1-Math.exp(-dt/tau));if(W[k]<.0005&&!t)W[k]=0}
     for(const m of this.teile){const d=m.morphTargetDictionary,I=m.morphTargetInfluences;for(const k in W){let v=clamp(W[k],0,1.1);if(k in d)I[d[k]]=v;else{if(d[k+'Left']!=null)I[d[k+'Left']]=v;if(d[k+'Right']!=null)I[d[k+'Right']]=v;for(const a of AUCH[k]||[])if(d[a]!=null)I[d[a]]=v*.6}}}
     for(const m of this.mund)m.color.setScalar(1+.55*clamp(W.jawOpen||0));          // offener Mund: mehr Licht fällt hinein
     // ganz leichte Bewegung um den unteren Rand
-    const a=an?1:0;this.nick+=(a-this.nick)*(1-Math.exp(-dt*2));if(this.wurzel&&this.half){const t=this.zeit,g=this.nick,rx=g*(.010*Math.sin(t*.9)+.016*this.betont+.012*(W.jawOpen||0)*Math.sin(t*2.3)),ry=g*.022*Math.sin(t*.53+1),rz=g*.010*Math.sin(t*.71),s=this.wurzel,h=this.half.y,p=this.basis;
-      s.rotation.set(rx,ry,rz);s.position.set(0,h,0).add(p).applyEuler(s.rotation);s.position.y-=h}
+    const a=an?1:0;this.nick+=(a-this.nick)*(1-Math.exp(-dt*2));if(this.wurzel&&this.half){const t=this.zeit,g=this.nick,rx=g*(.010*Math.sin(t*.9)+.016*this.betont+.012*(W.jawOpen||0)*Math.sin(t*2.3)),ry=g*.022*Math.sin(t*.53+1),rz=g*.010*Math.sin(t*.71),e=this.neigung,s=this.wurzel,h=this.half.y,p=this.basis;
+      s.rotation.set(rx+(e?.x||0),ry+(e?.y||0),rz+(e?.z||0));s.position.set(0,h,0).add(p).applyEuler(s.rotation);s.position.y-=h}
   }
 }
