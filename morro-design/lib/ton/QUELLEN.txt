@@ -4,3 +4,4 @@ und en-us-libritts (LibriTTS, CC BY 4.0). Texte: Europarl. Piper: github.com/rha
 Begleitmusik beim Anlernen: selbst am Rechner erzeugt.
 stimmung.bin: eigenes kleines Netz, das aus der Tonlage auf fünf Stimmungen schließt.
 Angelernt mit CREMA-D (Cao, Cooper, Keutmann, Gur, Nenkova, Verma 2014), Open Database License 1.0, github.com/CheyneyComputerScience/CREMA-D
+Lacherkennung (Zahlen in sprechen.js): angelernt mit ESC-50 (K. J. Piczak 2015, CC BY-NC 3.0, nur nichtkommerziell), TIMIT-Auszug, CREMA-D und EmoDB.

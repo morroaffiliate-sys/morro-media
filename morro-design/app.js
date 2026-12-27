@@ -16,6 +16,8 @@ const say=(t,bad)=>{$('info').textContent=t;$('info').classList.toggle('bad',!!b
 // ---------- Szene
 const renderer=new THREE.WebGLRenderer({canvas:$('bild'),antialias:true,alpha:true,powerPreference:'high-performance'});
 renderer.setClearColor(0,0);renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local-floor');renderer.xr.setFoveation(.3);
+// Schärfe im Raum: 1,2-fache Auflösung; ruckelt es, startet die App beim nächsten Mal mit weniger
+let schaerfe=1.2,langsam=0;try{schaerfe=Math.min(1.2,Math.max(1,JSON.parse(localStorage.getItem('morro-design/schaerfe'))||1.2))}catch{}renderer.xr.setFramebufferScaleFactor(schaerfe);
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(28,1,.02,60);
 scene.add(new THREE.HemisphereLight(0xffffff,0xb9a79d,1.6));const sun=new THREE.DirectionalLight(0xffffff,1.4);sun.position.set(1,2,2);scene.add(sun);
 const obj=new THREE.Group();obj.matrixAutoUpdate=false;scene.add(obj);           // das, was man greift
@@ -236,7 +238,7 @@ function tasten(){const r=[];let n=0;for(const h of hands.values()){n++;if(!h.ok
 const up=(src,kind)=>{const h=hands.get(src);if(h?.grab&&h.kind===kind)endGrab(h)};
 let slow=0;
 renderer.setAnimationLoop((time,frame)=>{
-  const dt=Math.min(.1,(time-last)/1000||.011);last=time;
+  const dt=Math.min(.1,(time-last)/1000||.011);last=time;if(session&&schaerfe>1){const zu=dt>.0175&&dt<.09;langsam=Math.max(0,langsam+(zu?dt:-dt*.5));if(langsam>8){langsam=0;schaerfe=Math.max(1,+(schaerfe-.1).toFixed(1));store('schaerfe',schaerfe)}}
   if(!frame||!session){flat(time);return}
   const vp=frame.getViewerPose(space);
   if(vp){head.m.fromArray(vp.transform.matrix);head.p.setFromMatrixPosition(head.m);head.q.setFromRotationMatrix(head.m)}

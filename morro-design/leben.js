@@ -1,5 +1,6 @@
 // Blickkontakt und Berührung: Augen folgen, Haut gibt nach, Modell federt, deine Hand bleibt davor sichtbar
 import * as THREE from 'three';
+import {feineHaut} from './haut.js';
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),ss=(x,a,b)=>{x=clamp((x-a)/(b-a));return x*x*(3-2*x)},NK=4;
 // Lippen: wo der Finger durch die Lippenebene geht, weichen Ober- und Unterlippe bis an seinen Rand aus, Mundwinkel zur Seite, die Haut ringsum folgt weich
 const LIPPEN=`vec3 lippe(vec3 w,float anteil){vec3 q=(w-uLip.xyz)/uLip.w,re=cross(uHoch,uVorn);float x=dot(q,re),y=dot(q,uHoch),z=dot(q,uVorn);
@@ -31,13 +32,13 @@ export class Leben{
   }
   // Material: gibt unter dem Finger nach und wird dort dunkler, Augen drehen sich
   weich(q,bild,art){
-    if(q.userData.weich)return;q.userData.weich=true;const g=this.g,A=this.auge,I=this.info;q.customProgramCacheKey=()=>bild?'morro-auge':'morro-haut'+art;
+    if(q.userData.weich)return;q.userData.weich=true;const g=this.g,A=this.auge,I=this.info,fein=!bild&&!art&&I&&q.map&&/^(Gesicht|Haare_Ohren_Hals)$/.test(q.name);q.customProgramCacheKey=()=>bild?'morro-auge':'morro-haut'+art+(fein?'-fein':'');
     q.onBeforeCompile=s=>{
       Object.assign(s.uniforms,g);s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\n'+VERT+(bild?'varying vec3 vRoh;':'')).replace('#include <project_vertex>',`#include <project_vertex>
         vec4 mWelt=modelMatrix*vec4(transformed,1.);${bild?'vRoh=position;':`vec3 nach=vec3(0.);for(int i=0;i<${NK};i++){float a=distance(mWelt.xyz,uOrt[i].xyz)/uWeit;nach+=uDruck[i]*exp(-a*a);}${art==='haar'?'':art==='mund'?'vec2 tp=vMapUv*2048.;nach+=lippe(mWelt.xyz,step(1090.,tp.x)*step(1190.,tp.y)*step(tp.y,1410.)*(1.-smoothstep(1212.,1290.,tp.y)));':'nach+=lippe(mWelt.xyz,1.);'}mvPosition.xyz+=(viewMatrix*vec4(nach,0.)).xyz;gl_Position=projectionMatrix*mvPosition;`}vWelt=mWelt.xyz;`);
       let f=s.fragmentShader.replace('#include <common>','#include <common>\n'+FRAG+(bild?AUGE:''));
       if(bild){s.uniforms.uBild={value:bild};s.uniforms.uBlick=A.uBlick;s.uniforms.uPup=A.uPup;s.uniforms.uMitte={value:I.augen.map(a=>new THREE.Vector4(a.m[0],a.m[1],a.i[0],a.i[1]))};s.uniforms.uMass={value:V(I.k,I.y0,I.d0)}}
-      s.fragmentShader=f.replace('#include <map_fragment>','#include <map_fragment>\n'+(bild?'diffuseColor.rgb=augeFarbe(diffuseColor.rgb);':'')+`float dkl=0.,wlb=0.;for(int i=0;i<${NK};i++){vec3 d=(vWelt-uOrt[i].xyz)/uWeit;float g=exp(-dot(d,d)*.9)*uOrt[i].w;dkl=max(dkl,g);wlb+=g*d.y;}diffuseColor.rgb*=vec3(1.-dkl*.62,1.-dkl,1.-dkl)*(1.-wlb*.55);`)};
+      s.fragmentShader=f.replace('#include <map_fragment>','#include <map_fragment>\n'+(bild?'diffuseColor.rgb=augeFarbe(diffuseColor.rgb);':'')+`float dkl=0.,wlb=0.;for(int i=0;i<${NK};i++){vec3 d=(vWelt-uOrt[i].xyz)/uWeit;float g=exp(-dot(d,d)*.9)*uOrt[i].w;dkl=max(dkl,g);wlb+=g*d.y;}diffuseColor.rgb*=vec3(1.-dkl*.62,1.-dkl,1.-dkl)*(1.-wlb*.55);`);if(fein)feineHaut(s,q.name==='Gesicht')};
     q.needsUpdate=true}
   fach(x,y,z,a=0,b=0,c=0){const k=this.kante;return(Math.floor(x/k)+a+512)*1048576+(Math.floor(y/k)+b+512)*1024+Math.floor(z/k)+c+512}
   // Abstand einer Fingerspitze zur Haut (Koordinaten des Modells)
