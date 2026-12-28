@@ -1,6 +1,7 @@
 // Blickkontakt und Berührung: Augen folgen, Haut gibt nach, Modell federt, deine Hand bleibt davor sichtbar
 import * as THREE from 'three';
 import {feineHaut} from './haut.js';
+import {lidlage} from './sprechen.js';
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),ss=(x,a,b)=>{x=clamp((x-a)/(b-a));return x*x*(3-2*x)},NK=4;
 // Lippen: wo der Finger durch die Lippenebene geht, weichen Ober- und Unterlippe bis an seinen Rand aus, Mundwinkel zur Seite, die Haut ringsum folgt weich
 const LIPPEN=`vec3 lippe(vec3 w,float anteil){vec3 q=(w-uLip.xyz)/uLip.w,re=cross(uHoch,uVorn);float x=dot(q,re),y=dot(q,uHoch),z=dot(q,uVorn);
@@ -50,7 +51,7 @@ export class Leben{
       Object.assign(s.uniforms,g);s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\n'+VERT+(bild?'varying vec3 vRoh;':'')).replace('#include <project_vertex>',`#include <project_vertex>
         vec4 mWelt=modelMatrix*vec4(transformed,1.);${bild?'vRoh=position;':`vec3 nach=vec3(0.);for(int i=0;i<${NK};i++){float a=distance(mWelt.xyz,uOrt[i].xyz)/uWeit;nach+=uDruck[i]*exp(-a*a);}${art==='haar'?'':art==='mund'?'vec2 tp=vMapUv*2048.;nach+=lippe(mWelt.xyz,step(1090.,tp.x)*step(1190.,tp.y)*step(tp.y,1410.)*(1.-smoothstep(1212.,1290.,tp.y)));':'nach+=lippe(mWelt.xyz,1.);'}mvPosition.xyz+=(viewMatrix*vec4(nach,0.)).xyz;gl_Position=projectionMatrix*mvPosition;`}vWelt=mWelt.xyz;${art==='mund'?'vNm=mat3(modelMatrix)*normal;vOrt=transformed;':''}`);if(art==='mund')s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vNm;varying vec3 vOrt;');
       let f=s.fragmentShader.replace('#include <common>','#include <common>\n'+FRAG+(bild?AUGE:''));if(art==='mund'){s.uniforms.uDach=q.userData.uDach??={value:new THREE.Vector4(9,9,9,.0116)};s.uniforms.uHoch=g.uHoch;s.uniforms.uVorn=g.uVorn}if(art==='mund')f=f.replace('void main() {',NASS+'\nvoid main() {');
-      if(bild){s.uniforms.uBild={value:bild};s.uniforms.uBlick=A.uBlick;s.uniforms.uPup=A.uPup;s.uniforms.uMitte={value:I.augen.map(a=>new THREE.Vector4(a.m[0],a.m[1],a.i[0],a.i[1]))};s.uniforms.uMass={value:V(I.k,I.y0,I.d0)}}
+      if(bild){s.uniforms.uBild={value:bild};s.uniforms.uBlick=A.uBlick;s.uniforms.uPup=A.uPup;s.uniforms.uLid=lidlage;s.uniforms.uMitte={value:I.augen.map(a=>new THREE.Vector4(a.m[0],a.m[1],a.i[0],a.i[1]))};s.uniforms.uMass={value:V(I.k,I.y0,I.d0)}}
       s.fragmentShader=f.replace('#include <map_fragment>','#include <map_fragment>\n'+(bild?'diffuseColor.rgb=augeFarbe(diffuseColor.rgb);':art==='mund'?'diffuseColor.rgb=nass(diffuseColor.rgb,vMapUv,vWelt);':'')+`float dkl=0.,wlb=0.;for(int i=0;i<${NK};i++){vec3 d=(vWelt-uOrt[i].xyz)/uWeit;float g=exp(-dot(d,d)*.9)*uOrt[i].w;dkl=max(dkl,g);wlb+=g*d.y;}diffuseColor.rgb*=vec3(1.-dkl*.62,1.-dkl,1.-dkl)*(1.-wlb*.55);`);if(fein)feineHaut(s,q.name==='Gesicht',I.nase,I.mund);this.ueb?.einsetzen(s,bild||art==='mund')};
     q.needsUpdate=true}
   fach(x,y,z,a=0,b=0,c=0){const k=this.kante;return(Math.floor(x/k)+a+512)*1048576+(Math.floor(y/k)+b+512)*1024+Math.floor(z/k)+c+512}
@@ -117,7 +118,7 @@ export class Leben{
     const l=ss(-ab,.05,.32)*.34;W.eyeBlinkLeft=Math.max(W.eyeBlinkLeft||0,l);W.eyeBlinkRight=Math.max(W.eyeBlinkRight||0,l);
   }
 }
-const AUGE=`uniform sampler2D uBild;uniform vec2 uBlick[2];uniform float uPup;uniform vec4 uMitte[2];uniform vec3 uMass;varying vec3 vRoh;
+const AUGE=`uniform sampler2D uBild;uniform vec2 uBlick[2];uniform float uPup;uniform vec2 uLid;uniform vec4 uMitte[2];uniform vec3 uMass;varying vec3 vRoh;
 vec3 zuG(vec3 c){return mix(c*12.92,1.055*pow(max(c,vec3(.0031308)),vec3(1./2.4))-.055,step(.0031308,c));}vec3 zuL(vec3 c){c=max(c,0.);return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c));}
 vec3 augeFarbe(vec3 alt){vec2 p=vec2(vRoh.x/uMass.x,uMass.y-vRoh.y/uMass.x);float d=uMass.z-vRoh.z/uMass.x;if(d>2125.||abs(p.y-376.)>17.||abs(abs(p.x)-86.)>42.)return alt;
 int i=p.x>0.?1:0;vec4 M=i==1?uMitte[1]:uMitte[0];vec2 g=i==1?uBlick[1]:uBlick[0],q=p-M.xy;vec2 t0=vec2(i==1?1032.:8.,8.)+(q+vec2(42.,17.))*12.;vec3 S=zuG(texture2D(uBild,t0/vec2(2048.,1024.)).rgb);
@@ -125,7 +126,11 @@ vec2 t1=vec2(896.,i==1?636.:424.)+(q+vec2(42.,17.))*6.;vec3 w=zuG(texture2D(uBil
 vec2 x=p-M.zw;float R=32.,r=min(length(x),31.4);vec3 n=vec3(x.x,-x.y,sqrt(R*R-r*r));float a=cos(g.y),b=sin(g.y),c=cos(g.x),s=sin(g.x);
 n=vec3(n.x*c-n.z*s,n.y,n.x*s+n.z*c);n=vec3(n.x,n.y*a-n.z*b,n.y*b+n.z*a);float l=length(n.xy),pr=5.55*uPup,f=l<pr?l/uPup:5.55+(l-pr)*(16.4-5.55)/(16.4-pr);vec2 u=vec2(n.x,-n.y)*f/max(l,1e-4);
 vec2 t2=vec2(i==1?664.:224.,640.)+clamp(u,-17.6,17.6)*12.;vec3 J=zuG(texture2D(uBild,t2/vec2(2048.,1024.)).rgb)*w.r;float al=(1.-smoothstep(15.7,17.,l))*w.b*step(0.,n.z);
-return zuL(mix(S,J,al)+w.g*(.3+.7*al)*vec3(.93,.97,1.02));}`;
+
+float lg=i==1?uLid.y:uLid.x,bo=1.-min(q.x*q.x/1100.,1.),oben=-8.8*bo+2.*(1.-bo)+lg*bo,aus=smoothstep(6.,7.5,l),sch=smoothstep(-1.5,6.5,q.y-oben),an=smoothstep(.4,5.,lg),weit=smoothstep(-.5,-4.,lg);
+S=mix(S,max(S,vec3(.60,.52,.50)*(.62+.38*sch)),weit*smoothstep(-5.,-10.,q.y));vec3 F=mix(S,mix(J,max(J,vec3(.20,.21,.17)*sch),weit*.6*aus),al)*mix(1.,mix(.46,1.,sch),an);
+float un=10.9-3.*(1.-bo),saum=exp(-pow((q.y-un)/.55,2.))*bo;F+=saum*vec3(.16,.15,.15);
+return zuL(F+w.g*(.3+.7*al)*(1.-.75*an*(1.-sch))*vec3(.93,.97,1.02));}`;
 
 // unsichtbare Hand: hält den Bereich vor dem Modell frei, damit man die echte Hand sieht
 const KNOCHEN=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[8,9],[0,10],[10,11],[11,12],[12,13],[13,14],[0,15],[15,16],[16,17],[17,18],[18,19],[0,20],[20,21],[21,22],[22,23],[23,24],[5,10],[10,15],[15,20],[6,11],[11,16],[16,21]];

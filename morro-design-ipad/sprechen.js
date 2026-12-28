@@ -5,20 +5,20 @@ const LAUT=[
   {jawOpen:.74,mouthStretch:.12,mouthLowerDown:.30,mouthUpperUp:.15},                                        // a
   {jawOpen:.42,mouthStretch:.34,mouthSmile:.22,mouthLowerDown:.34,mouthUpperUp:.22,cheekSquint:.12},        // e ä
   {jawOpen:.17,mouthStretch:.52,mouthSmile:.38,mouthLowerDown:.36,mouthUpperUp:.25,cheekSquint:.20},        // i j
-  {jawOpen:.46,mouthFunnel:1},                                                                               // o
-  {jawOpen:.15,mouthPucker:1.1},                                                                             // u ü
+  {rund:.72,jawOpen:.10},                                                                                    // o
+  {spitz:.85,jawOpen:.04},                                                                                   // u ü
   {mouthClose:1},                                                                                            // m b p
-  {jawOpen:.05,mouthStretch:.45,mouthSmile:.12,mouthLowerDown:.52,mouthUpperUp:.25},                        // s z ch
-  {jawOpen:.18,tongueUp:.7,mouthStretch:.15,mouthLowerDown:.30},                                             // th
-  {jawOpen:.18,tongueUp:.85,mouthStretch:.18,mouthLowerDown:.32},                                            // d t
+  {tongueUp:.55,jawOpen:.05,mouthStretch:.45,mouthSmile:.12,mouthLowerDown:.52,mouthUpperUp:.25},                        // s z ch
+  {tongueVor:.95,jawOpen:.18,mouthStretch:.15,mouthLowerDown:.30},                                             // th
+  {tongueUp:1,jawOpen:.18,mouthStretch:.18,mouthLowerDown:.32},                                            // d t
   {jawOpen:.03,mouthRollLower:1,mouthUpperUp:.35},                                                           // f w
   {jawOpen:.28,mouthStretch:.15,mouthLowerDown:.20},                                                         // k g ach
-  {jawOpen:.19,tongueUp:.9,mouthStretch:.12,mouthLowerDown:.25},                                             // n l
+  {tongueUp:1.05,jawOpen:.19,mouthStretch:.12,mouthLowerDown:.25},                                             // n l
   {jawOpen:.24,mouthFunnel:.28,mouthPucker:.15},                                                             // r
   {jawOpen:.10,mouthFunnel:1.05,mouthLowerDown:.15,mouthShrugLower:.20},                                     // sch
   {},                                                                                                        // Pause
   {jawOpen:.26,mouthStretch:.10,mouthLowerDown:.15},                                                         // unbetontes e
-  {jawOpen:.30,mouthFunnel:.62,mouthPucker:.2}];                                                             // ö
+  {rund:.42,spitz:.25,jawOpen:.10}];                                                                         // ö
 // Ausdruck je Stimmung bei voller Stärke; m = Teile des Mundes, die beim Lautebilden zurücktreten
 const AUSDRUCK={
   froh:{m:{mouthSmileLeft:.95,mouthSmileRight:.84,mouthUpperUp:.12},cheekSquint:.95,eyeSquint:.42,browOuterUp:.42,browDown:.24},
@@ -31,6 +31,7 @@ const AUSDRUCK={
   ueberrascht:{m:{mouthFunnel:.12},browInnerUp:.75,browOuterUp:1,eyeWide:1},
   lebhaft:{m:{mouthSmile:.15},browOuterUpLeft:.62,browOuterUpRight:.48,browInnerUp:.25,browDown:.12,eyeWide:.42,cheekSquint:.15}};
 const GELERNT={froh:{laecheln:1,browOuterUp:.12,cheekSquint:.25,zu:.25},ueberrascht:{ueberrascht:1,jawOpen:.12},traurig:{traurig:1,zu:.85},wuetend:{wuetend:1,zu:.85,mouthPress:.4},angst:{angst:1}};
+export const lidlage={value:[0,0]};      // wie weit das Oberlid gerade unten ist (rechts, links), fuer den Schatten auf dem Auge
 export const WAHL=[['auto','Automatisch'],['froh','Freundlich'],['ueberrascht','Überrascht'],['traurig','Traurig'],['wuetend','Wütend'],['angst','Ängstlich']];
 const STIMMEN=['ruhig','froh','traurig','wuetend','angst'],WORT={ruhig:'ruhig',froh:'fröhlich',traurig:'traurig',wuetend:'wütend',angst:'ängstlich oder überrascht',lebhaft:'lebhaft',lachen:'lacht',besorgt:'ernst',ueberrascht:'überrascht'};
 // Vorsicht: ein falsches wütendes Gesicht stört mehr als ein ausbleibendes
@@ -40,7 +41,7 @@ const LACH={"mu":[0.0918,0.0557,0.0722,0.0345,0.0567,0.0804,0.0477,0.0289,0.0772
 const NAH=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,1,3];            // Zuordnung für Modelle mit fertigen Laut-Formen
 const VIS=['aa','E','I','O','U','PP','SS','TH','DD','FF','kk','nn','RR','CH','sil'].map(k=>'viseme_'+k);
 // Namen, unter denen andere Modelle dieselben Bewegungen führen
-const AUCH={mouthStretch:['mouthSmileLeft','mouthSmileRight'],mouthUpperUp:['mouthUpperUpLeft','mouthUpperUpRight'],tongueUp:[]};
+const AUCH={mouthStretch:['mouthSmileLeft','mouthSmileRight'],mouthUpperUp:['mouthUpperUpLeft','mouthUpperUpRight'],tongueUp:[],rund:['mouthFunnel'],spitz:['mouthPucker']};
 
 const rausch=(t,s)=>{const i=Math.floor(t),f=t-i,h=n=>{const x=Math.sin(n*127.1+s*311.7)*43758.5453;return(x-Math.floor(x))*2-1},u=f*f*f*(f*(f*6-15)+10);return h(i)+(h(i+1)-h(i))*u};
 const weich=x=>{x=clamp(x);return x*x*(3-2*x)},lidAuf=t=>t<=0?0:t<.09?weich(t/.09):t<.165?1:Math.pow(1-clamp((t-.165)/.16),1.7);
@@ -113,7 +114,7 @@ export class Sprechen{
     const hell=this.erregt,kante=new Float32Array(17);{let s=0;for(let v=0;v<17;v++)s+=kante[v]=p[v]**1.35;for(let v=0;v<17;v++)kante[v]/=s||1}
     const tor=.06+.94*step(this.sicher,.27,.37);const reden=tor*(laut>0||p[14]<.5&&an&&jetzt-(this.gehoert||0)<200?(1-p[14]*.8):0),zu=clamp((p[5]-.12)*2.1)*reden,lz=clamp((p[9]-.12)*1.7)*reden*(1-zu);
     if(this.eigen)for(let v=0;v<17;v++){if(v!==14)mix(z,VIS[NAH[v]],p[v]*reden)}
-    else{for(let v=0;v<17;v++)if(v!==5&&v!==9)for(const k in LAUT[v])mix(z,k,LAUT[v][k]*kante[v]*reden*(1-zu)*(k==='jawOpen'?(.50+.32*laut)*(1-.75*lz):k==='tongueUp'?1:(1-.6*lz)*(.75+.35*laut+.12*hell))*1.12);
+    else{for(let v=0;v<17;v++)if(v!==5&&v!==9)for(const k in LAUT[v])mix(z,k,LAUT[v][k]*kante[v]*reden*(1-zu)*(k==='jawOpen'?(.50+.32*laut)*(1-.75*lz):k.startsWith('tongue')?1.1:(1-.6*lz)*(.75+.35*laut+.12*hell))*1.12);
       z.mouthClose=zu;mix(z,'mouthPress',.35*step(zu,.6,1));mix(z,'mouthRollLower',lz);mix(z,'mouthUpperUp',lz*.3);
       const echt=this.teile.some(m=>'lachen'in m.morphTargetDictionary);if(this.stark.lachen){if(echt)z.jawOpen=(z.jawOpen||0)*(1-Math.max(.9*this.stark.lachen,.5*(this.laechelt||0)));else mix(z,'jawOpen',.34*laut*this.stark.lachen)}const g=.40+.10*hell+.14*this.schlag+.16*(this.stark.lachen||0);z.jawOpen=g*Math.tanh((z.jawOpen||0)/g)}      // weiche Obergrenze: Reden öffnet gut ein Drittel, erst Lachen und Betonung mehr
     // Augen, Brauen und Haltung, damit es lebendig wirkt
@@ -127,7 +128,7 @@ export class Sprechen{
     for(const k in G){if(k==='lachen'&&kannLach){G.lachen=this.lachAuf;continue}const t=k===this.wahl?this.mimik*(1-.8*(kannLach?this.laechelt:0)):k==='besorgt'?(this.wahl==='auto'&&(an||this.wach)?this.mimik*(1-Math.max(da?this.soll.lachen:0,kannLach?this.laechelt:0)):0):k==='lachen'&&da?this.soll.lachen*this.mimik:0,flott=k==='ueberrascht'?.09:k==='lachen'?.24:.5;G[k]+=(t-G[k])*(1-Math.exp(-dt/(t>G[k]?flott:k==='ueberrascht'?.5:.8)));if(G[k]<.001)G[k]=0}
     const st=an&&jetzt<this.stossBis?this.stoss:0;this.schlag+=(st-this.schlag)*(1-Math.exp(-dt/(st>this.schlag?.07:.26)));
     if(an){this.betont+=((laut>.8?1:0)-this.betont)*(1-Math.exp(-dt*2.2));const h=this.schlag*(1-.7*G.wuetend);mix(z,'browInnerUp',h*.55+(this.ton?0:this.betont*.5));mix(z,'browOuterUp',h*.6);mix(z,'eyeWide',h*.28);mix(z,'browDown',this.schlag*.25*G.wuetend);mix(z,'cheekSquint',.12*(z.jawOpen||0))}else this.betont=0;
-    const rund=clamp((z.mouthPucker||0)+(z.mouthFunnel||0)),frei=(1-.8*zu)*(1-.6*rund)*(1-.5*lz),n=this.zeit;let nr=0;
+    const rund=clamp((z.mouthPucker||0)+(z.mouthFunnel||0)+(z.rund||0)+(z.spitz||0)),frei=(1-.8*zu)*(1-.6*rund)*(1-.5*lz),n=this.zeit;let nr=0;
     const da_=k=>this.teile.some(m=>k in m.morphTargetDictionary);
     for(const k in AUSDRUCK){nr++;const g=G[k];if(!g&&!(k==='lachen'&&kannLach&&this.laechelt))continue;
       if(GELERNT[k]&&da_(k==='froh'?'laecheln':k)){const l=g*(1+.06*rausch(n*.45,20+nr)),A=GELERNT[k],ruhig=(1-step(laut,.03,.18))*(this.zusatz.jawOpen>.02?0:1);for(const j in A){if(j==='zu')z.mouthClose=Math.max(z.mouthClose||0,A.zu*g*ruhig*(1-Math.min(1,z.jawOpen||0)));else if(j==='mouthPress'||j==='jawOpen')mix(z,j,A[j]*l*ruhig);else z[j]=(z[j]||0)+A[j]*l*(j in GELERNT||j==='laecheln'?1-.35*Math.min(1,(z.jawOpen||0)+zu*.5):1)}continue}
@@ -138,7 +139,8 @@ export class Sprechen{
     if(this.vorgabe){const m=this.vorgabeM;for(const k of new Set([...Object.keys(z),...Object.keys(this.vorgabe)]))z[k]=(z[k]||0)*(1-m)+(this.vorgabe[k]||0)*m}
     const x=this.zusatz;for(const k in x){if(k==='blinzeln')continue;const v=x[k]||0,c=z[k]||0;z[k]=k==='jawOpen'?Math.min(1,c+v*(1-c)):Math.max(c,v)}if(x.mouthClose)z.jawOpen=(z.jawOpen||0)*(1-x.mouthClose);
     const fix=this.modus==='datei'?1:.45,W=this.w;for(const k of new Set([...Object.keys(W),...Object.keys(z)])){
-      const t=z[k]||0,c=W[k]||0,auge=k.startsWith('eyeBlink'),tau=auge||this.vorgabeM>.5?.012:/^eye(Wide|Squint)/.test(k)?.07:/^(brow|cheek|nose|mouth(Smile|Frown)(L|R))/.test(k)?.08:fix*(k==='mouthClose'||k==='mouthRollLower'?(t>c?.028:.05):k==='lachen'?.09:k==='jawOpen'?(zu>.35?.03:(t>c?.115:.13)*(1-.35*(this.stark.lachen||0))):t>c?.045:.07);W[k]=c+(t-c)*(1-Math.exp(-dt/tau));if(W[k]<.0005&&!t)W[k]=0}
+      const t=z[k]||0,c=W[k]||0,auge=k.startsWith('eyeBlink'),tau=auge||this.vorgabeM>.5?.012:/^eye(Wide|Squint)/.test(k)?.07:/^(brow|cheek|nose|mouth(Smile|Frown)(L|R))/.test(k)?.08:fix*(k==='mouthClose'||k==='mouthRollLower'?(t>c?.028:.05):k==='lachen'?.09:k.startsWith('tongue')?.04/fix:k==='jawOpen'?(zu>.35?.03:(t>c?.115:.13)*(1-.35*(this.stark.lachen||0))):t>c?.045:.07);W[k]=c+(t-c)*(1-Math.exp(-dt/tau));if(W[k]<.0005&&!t)W[k]=0}
+    for(const s of['Left','Right']){const b=clamp(W['eyeBlink'+s]||0);W['eyeHalf'+s]=4*b*(1-b);lidlage.value[s==='Right'?0:1]=b*15.5-5.6*(W['eyeWide'+s]||W.eyeWide||0)*(1-b)+2.6*(W['eyeSquint'+s]||W.eyeSquint||0)*(1-b)}
     const lid=1-clamp(Math.max(W.eyeBlinkLeft||0,W.eyeBlinkRight||0)*1.15);
     for(const m of this.teile){const d=m.morphTargetDictionary,I=m.morphTargetInfluences,Z=this.sum??=new Map;Z.clear();const leg=(i,v)=>Z.set(i,(Z.get(i)||0)+v);
       for(const k in W){let v=W[k];if(/^eye(Wide|Squint)/.test(k))v*=lid;if(k in d)leg(d[k],v);else{const l=d[k+'Left'],r=d[k+'Right'];if(l!=null)leg(l,v);if(r!=null)leg(r,v);if(l==null&&r==null)for(const a of AUCH[k]||[])if(d[a]!=null)leg(d[a],v*.6)}}

@@ -1,6 +1,10 @@
 // Überträgt die Mimik der Person vor der Kamera auf die Bewegungsformen des Modells
+import {zunge} from './zunge.js';
 const klemm=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),ss=(x,a,b)=>{x=klemm((x-a)/(b-a));return x*x*(3-2*x)};
 const url=new URL('./lib/seh/',import.meta.url).href;
+// Brauenhöhe und Lidöffnung aus den Gesichtspunkten, unabhängig von Abstand und Hauptneigung
+function brauen(B,w,h){if(!B)return{};const P=B.map(p=>[p[0]*w,p[1]*h,p[2]*w]),u=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],d=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],l=a=>Math.sqrt(d(a,a)),e=a=>{const n=l(a)||1;return a.map(v=>v/n)},mi=(a,b)=>a.map((v,i)=>(v+b[i])/2),x=e(u(P[12],P[5]));let y=u(P[14],P[15]);const k=d(y,x);y=e(y.map((v,i)=>v-k*x[i]));
+  const cr=mi(P[5],P[6]),cl=mi(P[12],P[13]),iod=l(u(cr,cl))||1,o={};for(const[s,i,c]of[['Right',0,cr],['Left',7,cl]]){o['qin'+s]=d(u(P[i],c),y)/iod;o['qmi'+s]=d(u(P[i+1],c),y)/iod;o['qau'+s]=d(u(P[i+2],c),y)/iod;o['qauf'+s]=l(u(P[i+3],P[i+4]))/(l(u(P[i+5],P[i+6]))||1)}return o}
 export class Mimik{
   constructor(){this.neu();this.staerke=1;this.spiegel=true;this.dreh={x:0,y:0,z:0};this.soll={x:0,y:0,z:0};this.m=0;this.z={};this.alt={};this.ms=0;this.laeuft=false;this.fehler=''}
   neu(){this.ruhe=null;this.sammel=[];this.t0=0}            // Ruhegesicht neu messen
@@ -11,30 +15,44 @@ export class Mimik{
   // schickt ein Kamerabild los; das Ergebnis kommt über this.fertig
   schicken(v,t){if(!this.laeuft||this.wartet)return;this.wartet=true;
     if(this.arbeiter)createImageBitmap(v).then(b=>this.arbeiter.postMessage({bild:b,t},[b])).catch(()=>this.wartet=false);
-    else{const t0=performance.now();let g=null;try{const r=this.F.detectForVideo(v,t),L=r.faceLandmarks[0];if(L){const W={};for(const c of r.faceBlendshapes[0].categories)W[c.categoryName]=c.score;g={W,L:[468,473,13,14,10,152,234,454,33,133,263,362].map(i=>[L[i].x,L[i].y,L[i].z]),M:[...r.facialTransformationMatrixes[0].data]}}}catch{}this.ms+=(performance.now()-t0-this.ms)*.2;this.wartet=false;this.fertig?.(g)}}
+    else{const t0=performance.now();let g=null;try{const r=this.F.detectForVideo(v,t),L=r.faceLandmarks[0];if(L){const W={};for(const c of r.faceBlendshapes[0].categories)W[c.categoryName]=c.score;Object.assign(W,zunge(v,L,v.videoWidth,v.videoHeight,t));g={W,L:[468,473,13,14,10,152,234,454,33,133,263,362,61,291,78,308].map(i=>[L[i].x,L[i].y,L[i].z]),B:[107,105,70,159,145,33,133,336,334,300,386,374,263,362,10,152].map(i=>[L[i].x,L[i].y,L[i].z]),M:[...r.facialTransformationMatrixes[0].data]}}}catch{}this.ms+=(performance.now()-t0-this.ms)*.2;this.wartet=false;this.fertig?.(g)}}
   nehmen(g,w,h,t){
     if(!g){if(t-(this.da||0)>400)this.sichtbar=false;return}this.da=t;this.sichtbar=true;const W=g.W,L=g.L,d=(a,b)=>Math.hypot((L[a][0]-L[b][0])*w,(L[a][1]-L[b][1])*h),M=g.M;
     W.spalt=d(2,3)/Math.max(1,d(4,5));const haupt={x:Math.atan2(-M[9],M[10]),y:Math.asin(klemm(M[8],-1,1)),z:Math.atan2(-M[4],M[0])};haupt.y=Math.atan2(M[8],M[10]);
+    Object.assign(W,brauen(g.B,w,h));
     // Ruhegesicht: ruhigste Werte der ersten Sekunde, danach wandern sie ganz langsam nach unten mit
-    if(!this.ruhe){this.t0||=t;this.sammel.push({...W,_x:haupt.x,_y:haupt.y,_z:haupt.z});if(t-this.t0<900||this.sammel.length<8)return;const R={};for(const k in this.sammel[0]){const a=this.sammel.map(s=>s[k]).sort((a,b)=>a-b);R[k]=a[Math.floor(a.length*(k[0]==='_'?.5:.4))]}for(const k in R)if(k[0]!=='_')R[k]=Math.min(R[k],k.startsWith('eyeBlink')?.45:.5);this.ruhe=R;this.sammel=[]}
-    const R=this.ruhe,dtm=Math.min(.2,(t-(this.vorher||t))/1000);this.vorher=t;for(const k of['x','y','z']){const w=haupt[k]-R['_'+k];R['_'+k]+=w*(1-Math.exp(-dtm/(Math.abs(w)>.12?6:14)))}for(const k in W)if(W[k]<R[k])R[k]+=(W[k]-R[k])*.03;
+    if(!this.ruhe){this.t0||=t;this.sammel.push({...W,_x:haupt.x,_y:haupt.y,_z:haupt.z});if(t-this.t0<900||this.sammel.length<8)return;const R={};for(const k in this.sammel[0]){const a=this.sammel.map(s=>s[k]).sort((a,b)=>a-b);R[k]=a[Math.floor(a.length*(k[0]==='_'||k[0]==='q'?.5:.4))]}R.qaufLeft=klemm(R.qaufLeft,.2,.45);R.qaufRight=klemm(R.qaufRight,.2,.45);for(const k in R)if(k[0]!=='_'&&k[0]!=='q')R[k]=Math.min(R[k],k.startsWith('eyeBlink')?.45:.5);this.ruhe=R;this.sammel=[]}
+    const R=this.ruhe,dtm=Math.min(.2,(t-(this.vorher||t))/1000);this.vorher=t;for(const k of['x','y','z']){const w=haupt[k]-R['_'+k];R['_'+k]+=w*(1-Math.exp(-dtm/(Math.abs(w)>.12?6:14)))}for(const k in W)if(k[0]!=='q'&&W[k]<R[k])R[k]+=(W[k]-R[k])*.03;
+    // Brauenhöhe und Lidöffnung in Ruhe wandern langsam mit, weite Ausschläge kaum
+    for(const k in W)if(k[0]==='q'){const d=W[k]-R[k],au=k.startsWith('qauf');if(!au||d>-.09)R[k]+=d*(1-Math.exp(-dtm/(au&&d>0?(this.hoch>.4?25:5):Math.abs(d)>(au?.10:.045)?40:14)))}
     const v=(k,g=1,tot=.05)=>klemm((W[k]-R[k]-tot)/Math.max(.25,1-R[k]-tot)*g*this.staerke,0,1),m=(k,g,tot)=>(v(k+'Left',g,tot)+v(k+'Right',g,tot))/2,z={},S=this.spiegel?{Left:'Right',Right:'Left'}:{Left:'Left',Right:'Right'};
     const paar=(ziel,k,g,tot)=>{for(const s in S)z[ziel+S[s]]=v(k+s,g,tot)};
     // Lider: voll zu, sobald die Person sie schließt; kleine Unterschiede zwischen den Augen sind nur Messfehler
-    const lid=s=>ss(W['eyeBlink'+s]-R['eyeBlink'+s]-.35*Math.max(0,W['eyeLookDown'+s]-R['eyeLookDown'+s]),.14,.42);let bl=lid('Left'),br=lid('Right');if(Math.abs(bl-br)<.55)bl=br=Math.max(bl,br)>.9?1:(bl+br)/2;z['eyeBlink'+S.Left]=bl;z['eyeBlink'+S.Right]=br;
-    paar('eyeWide','eyeWide',1.3);paar('eyeSquint','eyeSquint',.8,.08);paar('browDown','browDown',1.25);paar('browOuterUp','browOuterUp',1.05);z.browInnerUp=v('browInnerUp',1.25);paar('noseSneer','noseSneer',1.4);
+    const SE=['Left','Right'],zuL={},wei={},bi={},ba={},bd={};for(const s of SE){const a=W['qauf'+s],a0=R['qauf'+s],ab=.05*Math.max(0,W['eyeLookDown'+s]-R['eyeLookDown'+s]);zuL[s]=klemm(((a0-a-ab)/Math.max(.08,a0-.08)-.10)/.78);wei[s]=klemm((a-a0-.035)/.14*this.staerke);
+      const di=W['qin'+s]-R['qin'+s],da=(W['qmi'+s]-R['qmi'+s])*.4+(W['qau'+s]-R['qau'+s])*.6,tot=(x,t)=>Math.sign(x)*Math.max(0,Math.abs(x)-t);ba[s]=klemm((.8*tot(da,.008)/.066+.2*v('browOuterUp'+s,1.05))*this.staerke,0,1.15);bi[s]=(.85*(tot(di,.008)-.026*ba[s])/.048+.15*v('browInnerUp',1.2))*this.staerke;bd[s]=klemm((Math.max(0,-tot(di+.35*Math.max(0,zuL[s]-.3)*.08,.012))/.07*.7+.55*v('browDown'+s,1.25))*this.staerke*(1-klemm(ba[s]-.5)),0,1.1)}
+    // das gelernte Lachen hebt Brauen und kneift Lider schon selbst
+    const lw=Math.min(v('mouthSmileLeft',1.15),v('mouthSmileRight',1.15))*ss(W.spalt,.06,.16);for(const s of SE){ba[s]*=1-.55*lw;zuL[s]*=1-.22*lw*(1-ss(zuL[s],.6,.9))}
+    this.hoch=(ba.Left+ba.Right)/2+Math.max(0,bi.Left+bi.Right)/2;
+    // beide Seiten gleich, solange kein klares einseitiges Signal da ist
+    const eins=(o,g)=>{const m=(o.Left+o.Right)/2,k=ss(Math.abs(o.Left-o.Right),g,g*1.9);for(const s of SE)o[s]=m+(o[s]-m)*k};{const d=Math.abs(zuL.Left-zuL.Right);if(d>.5){const k=zuL.Left<zuL.Right?'Left':'Right';zuL[k]*=1-.75*ss(d,.5,.7)}else eins(zuL,.36)}eins(wei,.3);eins(ba,.28);eins(bd,.25);
+    for(const s of SE){z['eyeBlink'+S[s]]=zuL[s];z['eyeWide'+S[s]]=Math.max(wei[s],.6*v('eyeWide'+s,1.3))*(1-zuL[s]);z['eyeSquint'+S[s]]=v('eyeSquint'+s,.8,.08)*(1-.6*zuL[s]);z['browOuterUp'+S[s]]=ba[s];z['browDown'+S[s]]=bd[s]}z.browInnerUp=klemm((bi.Left+bi.Right)/2,0,1.3);paar('noseSneer','noseSneer',1.4);
     // Lächeln und Lachen nutzen die gelernten Formen, Unterschiede links/rechts kommen dazu
     const sp=Math.max(0,W.spalt-Math.min(R.spalt,.03)),sl=v('mouthSmileLeft',1.15),sr=v('mouthSmileRight',1.15),s=Math.min(sl,sr),auf=ss(sp,.045,.15),lach=s*auf;
     z.lachen=lach*.92;z.laecheln=Math.min(1,s*(1-lach)*1.05);z['mouthSmile'+S.Left]=(sl-s)*.8;z['mouthSmile'+S.Right]=(sr-s)*.8;const cs=s*.45;z.cheekSquintLeft=z.cheekSquintRight=cs;
     // Kiefer nach der wirklichen Mundöffnung, geschlossene Lippen auch beim Modell schließen
-    const rund=Math.max(v('mouthPucker',.85,.08),v('mouthFunnel',.8,.08));z.jawOpen=klemm(sp*3.1*(1+.6*rund),0,.72)*(1-.85*lach);z.mouthClose=(1-ss(sp,.004,.022))*.85*(1-.5*s);
-    z.mouthPucker=v('mouthPucker',.8,.08)*(1-s);z.mouthFunnel=v('mouthFunnel',.75,.08)*(1-.8*s);z.mouthStretch=m('mouthStretch',.9);paar('mouthFrown','mouthFrown',1.7,.03);paar('mouthPress','mouthPress',.7,.08);
+    // Mundbreite im Verhältnis zum Augenabstand sagt, wie stark die Lippen gerundet sind
+    const d3=(a,b)=>Math.hypot((L[a][0]-L[b][0])*w,(L[a][1]-L[b][1])*h,(L[a][2]-L[b][2])*w),mb=d3(12,13)/Math.max(1,d3(8,10));if(this.brR!==R){this.brR=R;this.br0=klemm(mb,.50,.66)}this.br0+=(klemm(mb,.50,.66)-this.br0)*(1-Math.exp(-dtm/25));
+    const schmal=klemm((1-mb/this.br0)/.36),rund=Math.max(v('mouthPucker',.85,.08),v('mouthFunnel',.8,.08)),kr=klemm(Math.max(schmal*ss(rund,.08,.30)*1.05,rund*.55*ss(schmal,.05,.30)))*(1-.7*s),offen=ss(sp,.008,.040);
+    z.rund=kr*offen*klemm(.35+sp*9);z.spitz=kr*(1-offen);
+    z.jawOpen=klemm((sp-.075*z.rund)*3.1,0,.72)*(1-.85*lach)*(1-.4*z.rund);z.mouthClose=(1-ss(sp,.003,.030))*.85*(1-.5*s)*(1-kr);
+    z.mouthPucker=v('mouthPucker',.5,.08)*(1-s)*(1-kr);z.mouthFunnel=v('mouthFunnel',.5,.08)*(1-.8*s)*(1-kr);z.mouthStretch=m('mouthStretch',.9);paar('mouthFrown','mouthFrown',1.7,.03);paar('mouthPress','mouthPress',1,.08);
     z.mouthRollLower=v('mouthRollLower',.8,.08);z.mouthShrugLower=v('mouthShrugLower',.8,.08);z.mouthUpperUp=m('mouthUpperUp',.7,.08)*(1-s)*(1-rund);paar('mouthLowerDown','mouthLowerDown',.6,.08);for(const q of['Left','Right'])z['mouthLowerDown'+q]*=1-s;
+    const zg=W.zunge||0,zi=W.zungeInnen||0,za=Math.max(zg,zi);z.tongueVor=zg;z.tongueUp=zi*.9;if(za>0){z.jawOpen=Math.max(z.jawOpen,.24*za);z.mouthClose*=1-za}
     this.z=z;const f=this.spiegel?-1:1;this.soll={x:klemm((haupt.x-R._x)*.75,-.24,.24),y:klemm((haupt.y-R._y)*.6*f,-.34,.34),z:klemm((haupt.z-R._z)*.8*f,-.28,.28)}
   }
   // jedes Bild: weich zwischen den Messungen, ruhige Werte stärker geglättet als schnelle
   tick(dt,an){
     const ziel=an&&this.sichtbar&&this.ruhe?1:0;this.m+=(ziel-this.m)*(1-Math.exp(-dt/(ziel?.25:.5)));if(this.m<.002&&!ziel){this.m=0;return null}
-    for(const k in this.z){const c=this.alt[k]||0,t=this.z[k],w=Math.abs(t-c),tau=k.startsWith('eyeBlink')?.018:.03+.09*(1-ss(w,.02,.20));this.alt[k]=c+(t-c)*(1-Math.exp(-dt/tau))}
+    for(const k in this.z){const c=this.alt[k]||0,t=this.z[k],w=Math.abs(t-c),tau=k.startsWith('eyeBlink')?(t>c?.018:.042):k.startsWith('brow')?.045+.12*(1-ss(w,.03,.22)):/^(jaw|mouth|rund|spitz|la)/.test(k)?.020+.055*(1-ss(w,.02,.16)):.03+.09*(1-ss(w,.02,.20));this.alt[k]=c+(t-c)*(1-Math.exp(-dt/tau))}
     for(const k of['x','y','z'])this.dreh[k]+=(this.soll[k]*this.m-this.dreh[k])*(1-Math.exp(-dt/.09));return this.alt}
 }
