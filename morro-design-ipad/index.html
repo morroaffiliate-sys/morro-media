@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:;script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval';style-src 'self' 'unsafe-inline';connect-src 'self' blob: data:;worker-src 'self' blob:;form-action 'none'"><meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Morro Design"><meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="zeichen.png"><link rel="icon" href="zeichen.png">
+<title>Morro Design</title>
+<style>
+@font-face{font-family:Gabarito;font-weight:500;src:url(lib/gabarito-latin-500-normal.woff2)}@font-face{font-family:Gabarito;font-weight:800;src:url(lib/gabarito-latin-800-normal.woff2)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff4ee;font:500 19px/1.4 Gabarito,system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+[hidden]{display:none!important}#bild{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+main{position:fixed;inset:0;overflow:auto;display:grid;place-items:center;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));background:#2a1216}
+main>div{width:min(100%,520px);display:grid;gap:18px}h1{font-size:clamp(36px,7vw,52px);line-height:1.04;font-weight:800;margin:0;color:#ffd3bd;text-wrap:balance}p{margin:0}
+button,.knopf{font:800 21px/1.15 Gabarito,system-ui,sans-serif;border:0;border-radius:18px;padding:18px 22px;min-height:60px;cursor:pointer;background:#4b272c;color:#fff4ee;display:block;width:100%;text-align:left}
+#start{background:#ff5a45;color:#2a1216;font-size:26px;padding:24px 22px}#start:disabled{background:#4b272c;color:#c9a59b;cursor:default}
+:focus-visible,.knopf:focus-within{outline:4px solid #ffd3bd;outline-offset:3px}input[type=file]{position:absolute;opacity:0;pointer-events:none}.bad{color:#ff9a88}#info:empty{display:none}
+#mehr{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));width:auto;background:#4b272c;transition:opacity .3s}
+#leiste{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(680px,calc(100% - 28px));max-height:calc(100% - 36px);overflow:auto;background:#2a1216;border-radius:26px;padding:20px;display:grid;gap:12px}
+.reihe{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}#leiste button,#leiste .knopf{font-size:18px;padding:14px;min-height:54px;text-align:center;display:grid;place-items:center}[aria-pressed=true]{background:#ffd3bd!important;color:#2a1216!important}
+#ausdruck{grid-template-columns:repeat(3,1fr)}#sicht{color:#ffd3bd}.weg{opacity:0;pointer-events:none}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three/three.module.min.js","three/addons/":"./lib/three/addons/"}}</script></head>
+<body>
+<canvas id="bild" aria-label="Modell"></canvas>
+<main id="tor"><div>
+<h1 id="name">Hol dir dein Modell auf den Bildschirm</h1>
+<p id="info" role="status"></p>
+<button id="start" disabled>Vollbild starten</button>
+<label class="knopf">GLB-Datei auswählen<input type="file" id="datei"></label>
+<p>Die Frontkamera sucht dein Gesicht, damit das Modell dich anschaut. Das Kamerabild bleibt auf diesem Gerät und wird nicht gespeichert.</p>
+<p id="tipp">Ganz ohne Safari-Leiste: Teilen-Symbol, dann „Zum Home-Bildschirm“. Dort wählst du die Datei einmal neu aus.</p>
+</div></main>
+<button id="mehr" class="weg" hidden>Menü</button>
+<section id="leiste" aria-label="Menü" hidden>
+<p id="sicht" role="status"></p>
+<div class="reihe"><button id="kamera">Kamera</button><button id="richten">Blick ausrichten</button><button id="tiefe">Räumlich</button></div>
+<div class="reihe" id="ausdruck" role="group" aria-label="Ausdruck"></div>
+<div class="reihe"><button id="mikro">Mikrofon</button><label class="knopf">Tonaufnahme<input type="file" id="ton" accept="audio/*,video/*"></label><button id="stopp" hidden>Ton stoppen</button></div>
+<div class="reihe"><button id="zu">Menü schließen</button><button id="ende">Beenden</button></div>
+</section>
+<video id="video" playsinline muted autoplay style="position:fixed;width:2px;height:2px;opacity:.01;pointer-events:none"></video>
+<script type="module" src="schirm.js"></script>
+</body></html>
