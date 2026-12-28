@@ -89,12 +89,13 @@ export class Leben{
   augen(dt,finger,auge,inv,W){
     if(!this.kannBlick)return;const I=this.info,an=this.blickAn&&auge;let gier=0,hoch=0,ab=0;
     this.sprung-=dt;if(this.sprung<0){this.sprung=.25+Math.random()*.9;this.zucken=V((Math.random()-.5)*.022,(Math.random()-.5)*.016,0)}
-    this.weg-=dt;if(this.weg<-.7){this.weg=5+Math.random()*7}this.abseits??=V();if(this.weg<0&&!this.warWeg)this.abseits.set((Math.random()<.5?-1:1)*(.16+Math.random()*.14),-.03-Math.random()*.1,0);this.warWeg=this.weg<0;
+    this.weg-=dt;if(this.weg<-(this.weit?1.15:.7)){this.weg=5+Math.random()*7;this.weit=0}this.abseits??=V();if(this.weg<0&&!this.warWeg){this.weit=Math.random()<.34?1:0;const s=Math.random()<.5?-1:1;this.weit?this.abseits.set(s*(.32+Math.random()*.10),.01-Math.random()*.05,0):this.abseits.set(s*(.16+Math.random()*.14),-.03-Math.random()*.1,0)}
+    const seit=this.weit&&this.weg<0&&an&&!finger?1:0;this.seit=(this.seit||0)+(seit-(this.seit||0))*(1-Math.exp(-dt/.12));if(this.seit>.01)W.browInnerUp=Math.max(W.browInnerUp||0,.22*this.seit);this.warWeg=this.weg<0;
     const z=(finger||auge);for(let i=0;i<2;i++){let y=0,p=0;if(an){const d=z.clone().applyMatrix4(inv).sub(V(...I.augen[i].p));y=Math.atan2(d.x,d.z);p=Math.atan2(d.y,Math.hypot(d.x,d.z));const weit=Math.abs(y);if(!i){gier=y;hoch=p}const da=finger?1:1-ss(weit,1.15,1.6);y*=da;p*=da;if(this.weg<0&&!finger){y+=this.abseits.x;p+=this.abseits.y}y+=this.zucken.x;p+=this.zucken.y}
       this.roh??=[V(),V()];this.roh[i].set(y,p,0)}
     const my=(this.roh[0].x+this.roh[1].x)/2,mp=(this.roh[0].y+this.roh[1].y)/2,vg=clamp((this.roh[0].x-this.roh[1].x)/2,0,.07);for(let i=0;i<2;i++){const y=my+(i?-vg:vg),p=Math.max(mp,-.2),b=this.blick[i],k=1-Math.exp(-dt/.035);b.x+=(clamp(y,-.46,.46)-b.x)*k;b.y+=(clamp(p,-.30,.26)-b.y)*k;this.auge.uBlick.value[i].set(b.x,b.y);ab=Math.min(ab,b.y)}
     // schaut jemand von der Seite, dreht sich das Modell etwas mit
-    const zg=an&&!finger&&Math.abs(gier)<1.5?clamp(gier-Math.sign(gier)*Math.min(Math.abs(gier),.22),-.24,.24):0;const zh=an&&!finger&&Math.abs(gier)<1.5?clamp(hoch-Math.sign(hoch)*Math.min(Math.abs(hoch),.10),-.12,.16):0,kz=1-Math.exp(-dt*1.6);this.wegZiel.y+=(zg-this.wegZiel.y)*kz;this.wegZiel.x+=(-zh-this.wegZiel.x)*kz;
+    const zg=(this.seit||0)*(this.abseits?.x||0)*.30+(an&&!finger&&Math.abs(gier)<1.5?clamp(gier-Math.sign(gier)*Math.min(Math.abs(gier),.22),-.24,.24):0);const zh=an&&!finger&&Math.abs(gier)<1.5?clamp(hoch-Math.sign(hoch)*Math.min(Math.abs(hoch),.10),-.12,.16):0,kz=1-Math.exp(-dt*1.6);this.wegZiel.y+=(zg-this.wegZiel.y)*kz;this.wegZiel.x+=(-zh-this.wegZiel.x)*kz;
     const l=ss(-ab,.05,.32)*.34;W.eyeBlinkLeft=Math.max(W.eyeBlinkLeft||0,l);W.eyeBlinkRight=Math.max(W.eyeBlinkRight||0,l);
   }
 }

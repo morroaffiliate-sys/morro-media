@@ -110,21 +110,23 @@ export class Sprechen{
     if(this.eigen)for(let v=0;v<17;v++){if(v!==14)mix(z,VIS[NAH[v]],p[v]*reden)}
     else{for(let v=0;v<17;v++)if(v!==5&&v!==9)for(const k in LAUT[v])mix(z,k,LAUT[v][k]*kante[v]*reden*(1-zu)*(k==='jawOpen'?(.50+.32*laut)*(1-.75*lz):k==='tongueUp'?1:(1-.6*lz)*(.75+.35*laut+.12*hell))*1.12);
       z.mouthClose=zu;mix(z,'mouthPress',.35*step(zu,.6,1));mix(z,'mouthRollLower',lz);mix(z,'mouthUpperUp',lz*.3);
-      if(this.stark.lachen)mix(z,'jawOpen',.34*laut*this.stark.lachen);const g=.40+.10*hell+.14*this.schlag+.16*(this.stark.lachen||0);z.jawOpen=g*Math.tanh((z.jawOpen||0)/g)}      // weiche Obergrenze: Reden öffnet gut ein Drittel, erst Lachen und Betonung mehr
+      const echt=this.teile.some(m=>'lachen'in m.morphTargetDictionary);if(this.stark.lachen){if(echt)z.jawOpen=(z.jawOpen||0)*(1-.9*this.stark.lachen);else mix(z,'jawOpen',.34*laut*this.stark.lachen)}const g=.40+.10*hell+.14*this.schlag+.16*(this.stark.lachen||0);z.jawOpen=g*Math.tanh((z.jawOpen||0)/g)}      // weiche Obergrenze: Reden öffnet gut ein Drittel, erst Lachen und Betonung mehr
     // Augen, Brauen und Haltung, damit es lebendig wirkt
     if(an||this.wach){
       this.blink-=dt;if(this.blink<-.22)this.blink=Math.random()<.14?.12:1.8+Math.random()*3.6;const b=this.blink<0?Math.min(1,-this.blink/.07)*(1-clamp((-this.blink-.10)/.12)):0;z.eyeBlinkLeft=z.eyeBlinkRight=b;this.lid=b}
     // Betonung hebt Brauen und Lider kurz an, die Stimmung liegt weich darunter
-    const G=this.stark,da=an&&this.ton&&jetzt-(this.gehoert||0)<1500;for(const k in G){const t=k==='besorgt'?(an||this.wach?this.mimik*(1-(da?this.soll.lachen:0)):0):k==='lachen'&&da?this.soll.lachen*this.mimik:0,flott=k==='ueberrascht'?.09:k==='lachen'?.2:.5;G[k]+=(t-G[k])*(1-Math.exp(-dt/(t>G[k]?flott:k==='ueberrascht'?.5:.8)));if(G[k]<.001)G[k]=0}
+    const G=this.stark,da=an&&this.ton&&jetzt-(this.gehoert||0)<1500;for(const k in G){const t=k==='besorgt'?(an||this.wach?this.mimik*(1-(da?this.soll.lachen:0)):0):k==='lachen'&&da?this.soll.lachen*this.mimik:0,flott=k==='ueberrascht'?.09:k==='lachen'?.24:.5;G[k]+=(t-G[k])*(1-Math.exp(-dt/(t>G[k]?flott:k==='ueberrascht'?.5:.8)));if(G[k]<.001)G[k]=0}
     const st=an&&jetzt<this.stossBis?this.stoss:0;this.schlag+=(st-this.schlag)*(1-Math.exp(-dt/(st>this.schlag?.07:.26)));
     if(an){this.betont+=((laut>.8?1:0)-this.betont)*(1-Math.exp(-dt*2.2));const h=this.schlag*(1-.7*G.wuetend);mix(z,'browInnerUp',h*.55+(this.ton?0:this.betont*.5));mix(z,'browOuterUp',h*.6);mix(z,'eyeWide',h*.28);mix(z,'browDown',this.schlag*.25*G.wuetend);mix(z,'cheekSquint',.12*(z.jawOpen||0))}else this.betont=0;
     const rund=clamp((z.mouthPucker||0)+(z.mouthFunnel||0)),frei=(1-.8*zu)*(1-.6*rund)*(1-.5*lz),n=this.zeit;let nr=0;
-    for(const k in AUSDRUCK){nr++;const g=G[k];if(!g)continue;const l=g*(1+.10*Math.sin(n*.83+nr*2)+.07*Math.sin(n*1.9+nr)),A=AUSDRUCK[k];for(const j in A.m)mix(z,j,A.m[j]*l*frei);for(const j in A)if(j!=='m')mix(z,j,A[j]*l)}
+    for(const k in AUSDRUCK){nr++;const g=G[k];if(!g)continue;
+      if(k==='lachen'&&this.teile.some(m=>'lachen'in m.morphTargetDictionary)){z.lachen=g*(.50+.30*laut+.04*Math.sin(n*1.9))*(1-.5*zu);const s=.12*g;mix(z,'cheekSquint',.55*g);mix(z,'eyeSquint',.40*g);z.eyeBlinkLeft=Math.max(z.eyeBlinkLeft||0,s);z.eyeBlinkRight=Math.max(z.eyeBlinkRight||0,s);continue}      // Lachen aus dem Video gelernt
+      const l=g*(1+.10*Math.sin(n*.83+nr*2)+.07*Math.sin(n*1.9+nr)),A=AUSDRUCK[k];for(const j in A.m)mix(z,j,A.m[j]*l*frei);for(const j in A)if(j!=='m')mix(z,j,A[j]*l)}
     if(G.wuetend>.2&&laut<.1)mix(z,'mouthPress',.45*G.wuetend);
     // Berührung und Blick dazumischen
     const x=this.zusatz;for(const k in x){const v=x[k]||0,c=z[k]||0;z[k]=k==='jawOpen'?Math.min(1,c+v*(1-c)):Math.max(c,v)}if(x.mouthClose)z.jawOpen=(z.jawOpen||0)*(1-x.mouthClose);
     const fix=this.modus==='datei'?1:.45,W=this.w;for(const k of new Set([...Object.keys(W),...Object.keys(z)])){
-      const t=z[k]||0,c=W[k]||0,auge=k.startsWith('eyeBlink'),tau=auge?.012:/^eye(Wide|Squint)/.test(k)?.07:/^(brow|cheek|nose|mouth(Smile|Frown)(L|R))/.test(k)?.08:fix*(k==='mouthClose'||k==='mouthRollLower'?(t>c?.028:.05):k==='jawOpen'?(zu>.35?.03:(t>c?.115:.13)*(1-.35*(this.stark.lachen||0))):t>c?.045:.07);W[k]=c+(t-c)*(1-Math.exp(-dt/tau));if(W[k]<.0005&&!t)W[k]=0}
+      const t=z[k]||0,c=W[k]||0,auge=k.startsWith('eyeBlink'),tau=auge?.012:/^eye(Wide|Squint)/.test(k)?.07:/^(brow|cheek|nose|mouth(Smile|Frown)(L|R))/.test(k)?.08:fix*(k==='mouthClose'||k==='mouthRollLower'?(t>c?.028:.05):k==='lachen'?.09:k==='jawOpen'?(zu>.35?.03:(t>c?.115:.13)*(1-.35*(this.stark.lachen||0))):t>c?.045:.07);W[k]=c+(t-c)*(1-Math.exp(-dt/tau));if(W[k]<.0005&&!t)W[k]=0}
     const lid=1-clamp(Math.max(W.eyeBlinkLeft||0,W.eyeBlinkRight||0)*1.15);
     for(const m of this.teile){const d=m.morphTargetDictionary,I=m.morphTargetInfluences,Z=this.sum??=new Map;Z.clear();const leg=(i,v)=>Z.set(i,(Z.get(i)||0)+v);
       for(const k in W){let v=W[k];if(/^eye(Wide|Squint)/.test(k))v*=lid;if(k in d)leg(d[k],v);else{const l=d[k+'Left'],r=d[k+'Right'];if(l!=null)leg(l,v);if(r!=null)leg(r,v);if(l==null&&r==null)for(const a of AUCH[k]||[])if(d[a]!=null)leg(d[a],v*.6)}}
