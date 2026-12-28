@@ -135,9 +135,10 @@ export class Sprechen{
       const l=g*(1+.10*Math.sin(n*.83+nr*2)+.07*Math.sin(n*1.9+nr)),A=AUSDRUCK[k];for(const j in A.m)mix(z,j,A.m[j]*l*frei);for(const j in A)if(j!=='m')mix(z,j,A[j]*l)}
     if(G.wuetend>.2&&laut<.1)mix(z,'mouthPress',.45*G.wuetend);
     // Berührung und Blick dazumischen
+    if(this.vorgabe){const m=this.vorgabeM;for(const k of new Set([...Object.keys(z),...Object.keys(this.vorgabe)]))z[k]=(z[k]||0)*(1-m)+(this.vorgabe[k]||0)*m}
     const x=this.zusatz;for(const k in x){if(k==='blinzeln')continue;const v=x[k]||0,c=z[k]||0;z[k]=k==='jawOpen'?Math.min(1,c+v*(1-c)):Math.max(c,v)}if(x.mouthClose)z.jawOpen=(z.jawOpen||0)*(1-x.mouthClose);
     const fix=this.modus==='datei'?1:.45,W=this.w;for(const k of new Set([...Object.keys(W),...Object.keys(z)])){
-      const t=z[k]||0,c=W[k]||0,auge=k.startsWith('eyeBlink'),tau=auge?.012:/^eye(Wide|Squint)/.test(k)?.07:/^(brow|cheek|nose|mouth(Smile|Frown)(L|R))/.test(k)?.08:fix*(k==='mouthClose'||k==='mouthRollLower'?(t>c?.028:.05):k==='lachen'?.09:k==='jawOpen'?(zu>.35?.03:(t>c?.115:.13)*(1-.35*(this.stark.lachen||0))):t>c?.045:.07);W[k]=c+(t-c)*(1-Math.exp(-dt/tau));if(W[k]<.0005&&!t)W[k]=0}
+      const t=z[k]||0,c=W[k]||0,auge=k.startsWith('eyeBlink'),tau=auge||this.vorgabeM>.5?.012:/^eye(Wide|Squint)/.test(k)?.07:/^(brow|cheek|nose|mouth(Smile|Frown)(L|R))/.test(k)?.08:fix*(k==='mouthClose'||k==='mouthRollLower'?(t>c?.028:.05):k==='lachen'?.09:k==='jawOpen'?(zu>.35?.03:(t>c?.115:.13)*(1-.35*(this.stark.lachen||0))):t>c?.045:.07);W[k]=c+(t-c)*(1-Math.exp(-dt/tau));if(W[k]<.0005&&!t)W[k]=0}
     const lid=1-clamp(Math.max(W.eyeBlinkLeft||0,W.eyeBlinkRight||0)*1.15);
     for(const m of this.teile){const d=m.morphTargetDictionary,I=m.morphTargetInfluences,Z=this.sum??=new Map;Z.clear();const leg=(i,v)=>Z.set(i,(Z.get(i)||0)+v);
       for(const k in W){let v=W[k];if(/^eye(Wide|Squint)/.test(k))v*=lid;if(k in d)leg(d[k],v);else{const l=d[k+'Left'],r=d[k+'Right'];if(l!=null)leg(l,v);if(r!=null)leg(r,v);if(l==null&&r==null)for(const a of AUCH[k]||[])if(d[a]!=null)leg(d[a],v*.6)}}

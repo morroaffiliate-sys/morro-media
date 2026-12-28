@@ -25,13 +25,14 @@ button,.knopf{font:800 21px/1.15 Gabarito,system-ui,sans-serif;border:0;border-r
 <p id="info" role="status"></p>
 <button id="start" disabled>Vollbild starten</button>
 <label class="knopf">GLB-Datei auswählen<input type="file" id="datei"></label>
-<p>Die Frontkamera sucht dein Gesicht, damit das Modell dich anschaut. Das Kamerabild bleibt auf diesem Gerät und wird nicht gespeichert.</p>
+<p>Die Frontkamera sucht dein Gesicht, damit das Modell dich anschaut. Auf Wunsch macht es auch deine Mimik nach, den Knopf findest du im Menü. Das Kamerabild bleibt auf diesem Gerät und wird nicht gespeichert.</p>
 <p id="tipp">Ganz ohne Safari-Leiste: Teilen-Symbol, dann „Zum Home-Bildschirm“. Dort wählst du die Datei einmal neu aus.</p>
 </div></main>
 <button id="mehr" class="weg" hidden>Menü</button>
 <section id="leiste" aria-label="Menü" hidden>
 <p id="sicht" role="status"></p>
 <div class="reihe"><button id="kamera">Kamera</button><button id="richten">Blick ausrichten</button><button id="tiefe">Räumlich</button></div>
+<div class="reihe"><button id="nach">Mimik nachmachen</button><button id="neutral" hidden>Neutral merken</button><button id="stark" hidden>Stärke</button></div>
 <div class="reihe" id="ausdruck" role="group" aria-label="Ausdruck"></div>
 <div class="reihe"><button id="mikro">Mikrofon</button><label class="knopf">Tonaufnahme<input type="file" id="ton" accept="audio/*,video/*"></label><button id="stopp" hidden>Ton stoppen</button></div>
 <div class="reihe"><button id="zu">Menü schließen</button><button id="ende">Beenden</button></div>

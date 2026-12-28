@@ -9,6 +9,7 @@ import {Sprechen,WAHL} from './sprechen.js';
 import {Leben} from './leben.js';
 import {Uebergang} from './uebergang.js';
 import {Sehen} from './sehen.js';
+import {Mimik} from './mimik.js';
 
 const $=i=>document.getElementById(i),V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),klemm=(x,a,b)=>Math.min(b,Math.max(a,x));
 const say=(t,bad)=>{$('info').textContent=t;$('info').classList.toggle('bad',!!bad)};
@@ -17,6 +18,7 @@ const renderer=new THREE.WebGLRenderer({canvas:$('bild'),antialias:true,powerPre
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(),obj=new THREE.Group();camera.matrixAutoUpdate=true;scene.add(obj);
 scene.add(new THREE.HemisphereLight(0xffffff,0xb9a79d,1.6));const sonne=new THREE.DirectionalLight(0xffffff,1.4);sonne.position.set(1,2,2);scene.add(sonne);
 const mund=new Sprechen(),leben=new Leben(),ueb=leben.ueb=new Uebergang(),sehen=new Sehen($('video'));mund.zusatz=leben.w;mund.neigung=leben.rot;ueb.setzen({an:true,breite:3});
+const mimik=sehen.mimik=new Mimik(),neig=mund.neigung={x:0,y:0,z:0};mimik.staerke=read('staerke')??1;mimik.fertig=g=>{const t=performance.now();if(!sehen.an||!sehen.nachmachen)return;sehen.ausPunkten(g,t);mimik.nehmen(g,sehen.v.videoWidth,sehen.v.videoHeight,t)};
 const loader=new GLTFLoader().setKTX2Loader(new KTX2Loader().setTranscoderPath('lib/basis/').detectSupport(renderer)).setDRACOLoader(new DRACOLoader().setDecoderPath('lib/draco/')).setMeshoptDecoder(MeshoptDecoder);
 let half=V(.12,.16,.13),geladen=null,laeuft=false,tiefe=read('tiefe')??true,null0=read('ausgleich')||[0,0],kamAn=read('kamera')??true;
 
@@ -68,7 +70,8 @@ function bild(t){
   if(dt>.024){lahm+=dt;gut=0}else{lahm=Math.max(0,lahm-dt*.6);gut+=dt}if(lahm>1.5&&grenze>1.2){lahm=0;grenze-=.2}
   schauen(t,dt);fenster(auge);const s=mass.s;obj.scale.setScalar(s);obj.position.set(0,-half.y*s*.01,-half.z*s*.55);obj.updateMatrixWorld(true);
   const Z=blick.clone();Z.z=Math.max(.25,Z.z);leben.frame(dt,tasten(t),Z,s);
-  if(leben.gruss>0){const g=Math.sin(Math.PI*(1-leben.gruss));leben.w.browInnerUp=Math.max(leben.w.browInnerUp||0,.28*g);leben.w.browOuterUp=Math.max(leben.w.browOuterUp||0,.32*g);leben.gruss-=dt/.9}
+  if(leben.gruss>0&&!leben.folgt){const g=Math.sin(Math.PI*(1-leben.gruss));leben.w.browInnerUp=Math.max(leben.w.browInnerUp||0,.28*g);leben.w.browOuterUp=Math.max(leben.w.browOuterUp||0,.32*g);leben.gruss-=dt/.9}
+  const vor=mimik.tick(dt,sehen.an&&sehen.nachmachen&&mund.modus!=='datei');mund.vorgabe=vor;mund.vorgabeM=vor?mimik.m:0;leben.folgt=!!vor;neig.x=leben.rot.x+(vor?mimik.dreh.x:0);neig.y=leben.rot.y+(vor?mimik.dreh.y:0);neig.z=leben.rot.z+(vor?mimik.dreh.z:0);if(vor){delete leben.w.blinzeln;if(leben.gruss>0)leben.gruss=0}
   ueb.frame(dt,null,false);mund.zusatz=leben.w;mund.frame(dt);if(mund.modus==='datei')mund.ort(V(0,0,-.5),V(),new THREE.Quaternion());renderer.render(scene,camera)}
 renderer.setAnimationLoop(bild);
 
@@ -77,19 +80,22 @@ let wach=null;const wachen=async()=>{try{wach=await navigator.wakeLock?.request(
 const eigen=()=>navigator.standalone||matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches;
 async function voll(){const e=document.documentElement;if(eigen()||document.fullscreenElement||document.webkitFullscreenElement)return;try{await(e.requestFullscreen?.({navigationUI:'hide'})??e.webkitRequestFullscreen?.())}catch{}}
 async function kamera(an){if(an){const ok=await sehen.start();kamAn=ok||kamAn;if(!ok){$('leiste').hidden=false}}else sehen.aus();knoepfe()}
-$('start').onclick=async()=>{voll();laeuft=true;$('tor').hidden=true;$('mehr').hidden=false;zeigen();wachen();if(mund.kann)mund.wecken().catch(()=>{});if(kamAn)await kamera(true)};
+$('start').onclick=async()=>{voll();laeuft=true;$('tor').hidden=true;$('mehr').hidden=false;zeigen();wachen();if(mund.kann)mund.wecken().catch(()=>{});if(kamAn)await kamera(true);if(read('nachmachen')&&!mimik.laeuft&&sehen.an)nachmachen(true)};
 let zeigT=0;function zeigen(){$('mehr').classList.remove('weg');clearTimeout(zeigT);zeigT=setTimeout(()=>$('mehr').classList.add('weg'),3500)}
 $('mehr').onclick=()=>{$('leiste').hidden=false;$('mehr').hidden=true;knoepfe()};$('zu').onclick=()=>{$('leiste').hidden=true;$('mehr').hidden=false;zeigen();voll()};
 $('ende').onclick=()=>{laeuft=false;sehen.aus();mund.aus();wach?.release?.().catch(()=>{});wach=null;$('leiste').hidden=$('mehr').hidden=true;$('tor').hidden=false;if(document.fullscreenElement)document.exitFullscreen?.();else if(document.webkitFullscreenElement)document.webkitExitFullscreen?.()};
 $('kamera').onclick=async()=>{const an=!sehen.an;kamAn=an;store('kamera',an);await kamera(an)};
+async function nachmachen(an){sehen.nachmachen=an;store('nachmachen',an);mimik.neu();if(an&&!sehen.an){kamAn=true;store('kamera',true);await kamera(true)}if(an&&!mimik.laeuft){melde('Mimik-Erkennung wird geladen …',30000);try{await mimik.laden();mimik.neu();melde('Schau kurz neutral, dann mach etwas mit deinem Gesicht.')}catch(e){console.error(e);sehen.nachmachen=false;melde('Die Mimik-Erkennung ließ sich auf diesem Gerät nicht starten.',7000)}}else if(an)melde('Schau kurz neutral, dann mach etwas mit deinem Gesicht.');knoepfe()}
+$('nach').onclick=()=>nachmachen(!sehen.nachmachen);$('neutral').onclick=()=>{mimik.neu();melde('Schau eine Sekunde neutral in die Kamera.',2500)};
+const STAERKE=[.75,1,1.35],SWORT=['dezent','normal','kräftig'];$('stark').onclick=()=>{mimik.staerke=STAERKE[(STAERKE.indexOf(mimik.staerke)+1)%3];store('staerke',mimik.staerke);knoepfe()};
 $('tiefe').onclick=()=>{tiefe=!tiefe;store('tiefe',tiefe);knoepfe()};
 let meldung='',meldBis=0;const melde=(m,ms=4500)=>{meldung=m;meldBis=performance.now()+ms;knoepfe()};
 $('richten').onclick=()=>{if(!sehen.da){melde('Ich sehe dich gerade nicht. Schau in die Frontkamera und versuch es noch einmal.');return}const w=sehen.wahl;null0=[klemm(-w.x/w.z,-.6,.6),klemm(-w.y/w.z,-.6,.6)];store('ausgleich',null0);melde('Gemerkt. Von dieser Stelle aus schaut dich das Modell jetzt genau an.')};
 for(const[k,n]of WAHL){const b=document.createElement('button');b.textContent=n;b.dataset.k=k;b.onclick=()=>{mund.wahl=k;store('ausdruck',k);knoepfe()};$('ausdruck').append(b)}
 $('mikro').onclick=async()=>{if(mund.modus==='mikro')mund.aus();else{await mund.mikro();if(mund.fehler)melde(mund.fehler,7000);if(kamAn&&!sehen.lebt)await kamera(true)}knoepfe()};
 $('ton').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{mund.aus();await mund.laden(f,f.name);await mund.abspielen()}catch(x){melde(x.message,7000)}knoepfe()};$('stopp').onclick=()=>{mund.aus();knoepfe()};
-function knoepfe(){const P=(i,a)=>$(i).setAttribute('aria-pressed',!!a);P('kamera',sehen.an);$('kamera').textContent=sehen.an?'Kamera an':'Kamera aus';P('tiefe',tiefe);P('mikro',mund.modus==='mikro');$('stopp').hidden=mund.modus!=='datei';for(const b of $('ausdruck').children)b.setAttribute('aria-pressed',b.dataset.k===mund.wahl);status()}
-function status(){const n=sehen.leute.length;$('sicht').textContent=performance.now()<meldBis?meldung:sehen.fehler?sehen.fehler:!sehen.an?'Die Kamera ist aus. Das Modell schaut geradeaus.':n>1?`Ich sehe ${n} Gesichter und schaue abwechselnd hin.`:n?'Ich sehe dich.':'Ich sehe gerade kein Gesicht.'}
+function knoepfe(){const N=!!sehen.nachmachen;$('nach').setAttribute('aria-pressed',N);$('nach').textContent=N?'Macht dich nach':'Mimik nachmachen';$('neutral').hidden=$('stark').hidden=!N;$('stark').textContent='Stärke: '+SWORT[Math.max(0,STAERKE.indexOf(mimik.staerke))];$('ausdruck').hidden=N;const P=(i,a)=>$(i).setAttribute('aria-pressed',!!a);P('kamera',sehen.an);$('kamera').textContent=sehen.an?'Kamera an':'Kamera aus';P('tiefe',tiefe);P('mikro',mund.modus==='mikro');$('stopp').hidden=mund.modus!=='datei';for(const b of $('ausdruck').children)b.setAttribute('aria-pressed',b.dataset.k===mund.wahl);status()}
+function status(){const n=sehen.leute.length;$('sicht').textContent=performance.now()<meldBis?meldung:sehen.fehler?sehen.fehler:!sehen.an?'Die Kamera ist aus. Das Modell schaut geradeaus.':n>1?`Ich sehe ${n} Gesichter und schaue abwechselnd hin.`:n?(sehen.nachmachen&&mimik.m>.5?'Ich mache dein Gesicht nach.':'Ich sehe dich.'):'Ich sehe gerade kein Gesicht.'}
 Object.defineProperty(Sehen.prototype,'lebt',{get(){const t=this.strom?.getVideoTracks()[0];return!!t&&t.readyState==='live'&&!t.muted}});
 // iPadOS hält die Kamera im Hintergrund an, manchmal auch beim Einschalten des Mikrofons
 let tot=0;setInterval(()=>{if(!$('leiste').hidden)knoepfe();if(!laeuft||document.hidden||!kamAn||!sehen.strom&&!sehen.weg)return;tot=sehen.lebt?0:tot+1;if(tot>=4){tot=0;kamera(true)}},500);
@@ -98,4 +104,4 @@ addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e
 $('datei').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)laden(f)};
 $('tipp').hidden=eigen();mund.wahl=WAHL.some(([k])=>k===read('ausdruck'))?read('ausdruck'):'auto';
 (async()=>{const d=await holen('datei');if(d?.blob)await laden(new File([d.blob],d.name),false);else if(!geladen&&!$('info').textContent)say('Wähle zuerst dein Modell aus. Es bleibt auf diesem Gerät.')})();
-self.app={sehen,leben,mund,ueb,obj,camera,renderer,scene,laden,auge,ziel,blick,bild,get mass(){return mass},get laeuft(){return laeuft}};
+self.app={mimik,nachmachen,sehen,leben,mund,ueb,obj,camera,renderer,scene,laden,auge,ziel,blick,bild,get mass(){return mass},get laeuft(){return laeuft}};

@@ -89,8 +89,8 @@ export class Leben{
   augen(dt,finger,auge,inv,W){
     if(!this.kannBlick)return;const I=this.info,an=this.blickAn&&auge;let gier=0,hoch=0,ab=0;
     this.sprung-=dt;if(this.sprung<0){this.sprung=.25+Math.random()*.9;this.zucken=V((Math.random()-.5)*.022,(Math.random()-.5)*.016,0)}
-    this.abseits??=V();this.ziel2??=V();this.weg-=dt;const wechsel=(x,y)=>{const mit=Math.random()<.7;if(mit)W.blinzeln=1;this.ziel2.set(x,y,0);this.sprungAb=mit?.095:0;this.dreh2Ab=this.sprungAb+.15+Math.random()*.15;this.dreh2An=x!==0&&this.weit?1:0};
-    if(this.weg<0&&!this.warWeg){this.warWeg=true;this.weit=Math.random()<.34?1:0;this.dauer=this.weit?1.1+Math.random()*.6:.6+Math.random()*.5;const s=Math.random()<.5?-1:1;this.weit?wechsel(s*(.32+Math.random()*.10),.01-Math.random()*.05):wechsel(s*(.16+Math.random()*.14),-.03-Math.random()*.1)}
+    this.abseits??=V();this.ziel2??=V();this.weg-=dt;const wechsel=(x,y)=>{const mit=!this.folgt&&Math.random()<.7;if(mit)W.blinzeln=1;this.ziel2.set(x,y,0);this.sprungAb=mit?.095:0;this.dreh2Ab=this.sprungAb+.15+Math.random()*.15;this.dreh2An=x!==0&&this.weit?1:0};
+    if(this.folgt&&!this.warWeg)this.weg=Math.max(this.weg,2);if(this.weg<0&&!this.warWeg){this.warWeg=true;this.weit=Math.random()<.34?1:0;this.dauer=this.weit?1.1+Math.random()*.6:.6+Math.random()*.5;const s=Math.random()<.5?-1:1;this.weit?wechsel(s*(.32+Math.random()*.10),.01-Math.random()*.05):wechsel(s*(.16+Math.random()*.14),-.03-Math.random()*.1)}
     else if(this.warWeg&&(this.weg>0||!(this.weg>-this.dauer))){this.warWeg=false;if(this.weg<=0)this.weg=5+Math.random()*7;wechsel(0,0);this.weit=0}
     if(this.sprungAb!=null&&(this.sprungAb-=dt)<=0){this.abseits.copy(this.ziel2);this.sprungAb=null}
     if(this.dreh2Ab!=null&&(this.dreh2Ab-=dt)<=0){this.dreh2Ziel=this.dreh2An?this.ziel2.x:0;this.dreh2Ab=null}
@@ -100,7 +100,7 @@ export class Leben{
       this.roh??=[V(),V()];this.roh[i].set(y,p,0)}
     const my=(this.roh[0].x+this.roh[1].x)/2,mp=(this.roh[0].y+this.roh[1].y)/2,vg=clamp((this.roh[0].x-this.roh[1].x)/2,0,.07);for(let i=0;i<2;i++){const y=my+(i?-vg:vg),p=Math.max(mp,-.2),b=this.blick[i],k=1-Math.exp(-dt/.020);b.x+=(clamp(y,-.46,.46)-b.x)*k;b.y+=(clamp(p,-.30,.26)-b.y)*k;this.auge.uBlick.value[i].set(b.x,b.y);ab=Math.min(ab,b.y)}
     // schaut jemand von der Seite, dreht sich das Modell etwas mit
-    const zg=(this.dreh2Seit||0)*.36+(an&&!finger&&Math.abs(gier)<1.5?clamp(gier-Math.sign(gier)*Math.min(Math.abs(gier),.22),-.24,.24):0);const zh=an&&!finger&&Math.abs(gier)<1.5?clamp(hoch-Math.sign(hoch)*Math.min(Math.abs(hoch),.10),-.12,.16):0,kz=1-Math.exp(-dt*(1.6+2.2*Math.min(1,Math.abs(this.dreh2Seit||0)/.25)));this.wegZiel.y+=(zg-this.wegZiel.y)*kz;this.wegZiel.x+=(-zh-this.wegZiel.x)*kz;
+    const zg=(this.dreh2Seit||0)*.36+(an&&!finger&&!this.folgt&&Math.abs(gier)<1.5?clamp(gier-Math.sign(gier)*Math.min(Math.abs(gier),.22),-.24,.24):0);const zh=an&&!finger&&!this.folgt&&Math.abs(gier)<1.5?clamp(hoch-Math.sign(hoch)*Math.min(Math.abs(hoch),.10),-.12,.16):0,kz=1-Math.exp(-dt*(1.6+2.2*Math.min(1,Math.abs(this.dreh2Seit||0)/.25)));this.wegZiel.y+=(zg-this.wegZiel.y)*kz;this.wegZiel.x+=(-zh-this.wegZiel.x)*kz;
     const l=ss(-ab,.05,.32)*.34;W.eyeBlinkLeft=Math.max(W.eyeBlinkLeft||0,l);W.eyeBlinkRight=Math.max(W.eyeBlinkRight||0,l);
   }
 }
