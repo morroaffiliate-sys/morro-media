@@ -15,4 +15,4 @@ export const wert=m=>m?ss(m.mitte,.60,.74)*ss(m.oben,.36,.52)*ss(m.gap,.035,.055
 // Erst nach 120 ms gilt sie als sichtbar, danach mit Abstand zwischen An und Aus
 const Z={an:false,seit:0,v:0};
 export function zunge(bild,L,w,h,t){let m=null;try{m=messen(bild,L,w,h)}catch{}const r=wert(m);if(Z.an?r<.25:r>.55){Z.seit||=t;if(t-Z.seit>=(Z.an?90:120)){Z.an=!Z.an;Z.seit=0}}else Z.seit=0;
-  const ziel=Z.an?Math.max(.6,r):0;Z.v+=(ziel-Z.v)*.6;if(Z.v<.02&&!ziel)Z.v=0;const oben=m?ss(m.zahn,.15,.21):0;return{zunge:Z.v*(1-oben),zungeInnen:Z.v*oben}}
+  const ziel=Z.an?Math.max(.6,r):0;Z.v+=(ziel-Z.v)*.6;if(Z.v<.02&&!ziel)Z.v=0;const oben=m?ss(m.zahn,.15,.21):0;return{zunge:Z.v*(1-oben),zungeInnen:Z.v*oben,...(m?{dunkel:m.dunkel,zahn:m.zahn}:{})}}
