@@ -15,6 +15,19 @@ float dy=mix(dob*(1.-smoothstep(0.,.026,y-ob)),-du*(1.-smoothstep(0.,.030,un-y))
 return (re*zu.x+uHoch*(dy+zu.y)+uVorn*.12*abs(dy))*nah*uLip.w;}`;
 const VERT=`uniform vec4 uOrt[${NK}];uniform vec3 uDruck[${NK}];uniform float uWeit;varying vec3 vWelt;uniform vec4 uFin[2];uniform vec2 uRand;uniform vec3 uZug[2];uniform vec4 uLip;uniform vec3 uHoch;uniform vec3 uVorn;`+LIPPEN,FRAG=`uniform vec4 uOrt[${NK}];uniform float uWeit;varying vec3 vWelt;`;
 
+// Zähne, Zahnfleisch und Zunge: Wölbung im Licht und feuchter Glanz
+const NASS=`varying vec3 vNm;varying vec3 vOrt;uniform vec4 uDach;uniform vec3 uHoch;uniform vec3 uVorn;
+vec3 nass(vec3 c,vec2 uv,vec3 w){vec2 tp=uv*2048.;float zahn=1.-step(796.,tp.y),zunge=step(1216.,tp.y)*(1.-step(1072.,tp.x)),haut=1.-zahn-zunge;vec3 K=normalize(cameraPosition-w),N=normalize(vNm);if(dot(N,K)<0.)N=-N;
+vec3 re=cross(uHoch,uVorn),L=normalize(uHoch*.55+uVorn*.90+re*.30),q=normalize(cross(uHoch,N)+1e-4),b=cross(N,q);
+float h0=textureLod(map,uv,1.).r,hx=textureLod(map,uv+vec2(1.5/2048.,0.),1.).r-h0,hy=textureLod(map,uv+vec2(0.,1.5/2048.),1.).r-h0;vec3 M=normalize(N-(q*hx-b*hy)*(zahn*.8+zunge*7.+haut*3.));
+float hell=clamp(dot(c,vec3(.33))*3.2,0.,1.),d=dot(M,L),nh=max(dot(M,normalize(L+K)),0.),nv=max(dot(M,K),0.);
+c*=mix(vec3(1.),vec3(.70,.66,.64)+vec3(.42,.45,.47)*smoothstep(-.25,.95,d),zahn*.95+zunge*.9+haut*.6);
+c*=1.-zahn*.30*pow(1.-nv,2.5);
+c+=hell*zahn*(vec3(1.,.99,.97)*(pow(nh,150.)*.95+pow(nh,24.)*.13));
+c+=hell*(zunge*(pow(nh,48.)*.34+pow(nh,9.)*.055)+haut*(pow(nh,60.)*.22+pow(nh,10.)*.03))*vec3(1.,.95,.93);
+// Schatten der Oberlippe
+float u=vOrt.x/uDach.w,y=uDach.y+(uDach.z-uDach.x)*.5*u+((uDach.x+uDach.z)*.5-uDach.y)*u*u,t=smoothstep(-.0005,.0052,y-vOrt.y);return c*mix(vec3(.26,.20,.18),vec3(1.),t);}`;
+
 export class Leben{
   constructor(){this.blickAn=true;this.fuehlAn=true;this.da=false;this.g={uOrt:{value:Array.from({length:NK},()=>new THREE.Vector4(0,-99,0,0))},uDruck:{value:Array.from({length:NK},()=>V())},uWeit:{value:.016},uFin:{value:[new THREE.Vector4(),new THREE.Vector4()]},uRand:{value:new THREE.Vector2()},uZug:{value:[V(),V()]},uLip:{value:new THREE.Vector4(0,-99,0,.03)},uHoch:{value:V(0,1,0)},uVorn:{value:V(0,0,1)}};
     this.auge={uBlick:{value:[new THREE.Vector2(),new THREE.Vector2()]},uPup:{value:1}};this.rot=V();this.dreh=V();this.w={};this.neig=V();this.ziel=V();this.sprung=0;this.weg=4;this.wegZiel=V();this.sperre=0;this.schreck=0;this.kontakte=[];this.spitzen=new Map;this.zeit=0;this.blick=[V(),V()];this.beruehrt=''}
@@ -35,10 +48,10 @@ export class Leben{
     if(q.userData.weich)return;q.userData.weich=true;const g=this.g,A=this.auge,I=this.info,fein=!bild&&!art&&I&&q.map&&/^(Gesicht|Haare_Ohren_Hals)$/.test(q.name);q.customProgramCacheKey=()=>bild?'morro-auge':'morro-haut'+art+(fein?'-fein':'');
     q.onBeforeCompile=s=>{
       Object.assign(s.uniforms,g);s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\n'+VERT+(bild?'varying vec3 vRoh;':'')).replace('#include <project_vertex>',`#include <project_vertex>
-        vec4 mWelt=modelMatrix*vec4(transformed,1.);${bild?'vRoh=position;':`vec3 nach=vec3(0.);for(int i=0;i<${NK};i++){float a=distance(mWelt.xyz,uOrt[i].xyz)/uWeit;nach+=uDruck[i]*exp(-a*a);}${art==='haar'?'':art==='mund'?'vec2 tp=vMapUv*2048.;nach+=lippe(mWelt.xyz,step(1090.,tp.x)*step(1190.,tp.y)*step(tp.y,1410.)*(1.-smoothstep(1212.,1290.,tp.y)));':'nach+=lippe(mWelt.xyz,1.);'}mvPosition.xyz+=(viewMatrix*vec4(nach,0.)).xyz;gl_Position=projectionMatrix*mvPosition;`}vWelt=mWelt.xyz;`);
-      let f=s.fragmentShader.replace('#include <common>','#include <common>\n'+FRAG+(bild?AUGE:''));
+        vec4 mWelt=modelMatrix*vec4(transformed,1.);${bild?'vRoh=position;':`vec3 nach=vec3(0.);for(int i=0;i<${NK};i++){float a=distance(mWelt.xyz,uOrt[i].xyz)/uWeit;nach+=uDruck[i]*exp(-a*a);}${art==='haar'?'':art==='mund'?'vec2 tp=vMapUv*2048.;nach+=lippe(mWelt.xyz,step(1090.,tp.x)*step(1190.,tp.y)*step(tp.y,1410.)*(1.-smoothstep(1212.,1290.,tp.y)));':'nach+=lippe(mWelt.xyz,1.);'}mvPosition.xyz+=(viewMatrix*vec4(nach,0.)).xyz;gl_Position=projectionMatrix*mvPosition;`}vWelt=mWelt.xyz;${art==='mund'?'vNm=mat3(modelMatrix)*normal;vOrt=transformed;':''}`);if(art==='mund')s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vNm;varying vec3 vOrt;');
+      let f=s.fragmentShader.replace('#include <common>','#include <common>\n'+FRAG+(bild?AUGE:''));if(art==='mund'){s.uniforms.uDach=q.userData.uDach??={value:new THREE.Vector4(9,9,9,.0116)};s.uniforms.uHoch=g.uHoch;s.uniforms.uVorn=g.uVorn}if(art==='mund')f=f.replace('void main() {',NASS+'\nvoid main() {');
       if(bild){s.uniforms.uBild={value:bild};s.uniforms.uBlick=A.uBlick;s.uniforms.uPup=A.uPup;s.uniforms.uMitte={value:I.augen.map(a=>new THREE.Vector4(a.m[0],a.m[1],a.i[0],a.i[1]))};s.uniforms.uMass={value:V(I.k,I.y0,I.d0)}}
-      s.fragmentShader=f.replace('#include <map_fragment>','#include <map_fragment>\n'+(bild?'diffuseColor.rgb=augeFarbe(diffuseColor.rgb);':'')+`float dkl=0.,wlb=0.;for(int i=0;i<${NK};i++){vec3 d=(vWelt-uOrt[i].xyz)/uWeit;float g=exp(-dot(d,d)*.9)*uOrt[i].w;dkl=max(dkl,g);wlb+=g*d.y;}diffuseColor.rgb*=vec3(1.-dkl*.62,1.-dkl,1.-dkl)*(1.-wlb*.55);`);if(fein)feineHaut(s,q.name==='Gesicht',I.nase,I.mund);this.ueb?.einsetzen(s,bild||art==='mund')};
+      s.fragmentShader=f.replace('#include <map_fragment>','#include <map_fragment>\n'+(bild?'diffuseColor.rgb=augeFarbe(diffuseColor.rgb);':art==='mund'?'diffuseColor.rgb=nass(diffuseColor.rgb,vMapUv,vWelt);':'')+`float dkl=0.,wlb=0.;for(int i=0;i<${NK};i++){vec3 d=(vWelt-uOrt[i].xyz)/uWeit;float g=exp(-dot(d,d)*.9)*uOrt[i].w;dkl=max(dkl,g);wlb+=g*d.y;}diffuseColor.rgb*=vec3(1.-dkl*.62,1.-dkl,1.-dkl)*(1.-wlb*.55);`);if(fein)feineHaut(s,q.name==='Gesicht',I.nase,I.mund);this.ueb?.einsetzen(s,bild||art==='mund')};
     q.needsUpdate=true}
   fach(x,y,z,a=0,b=0,c=0){const k=this.kante;return(Math.floor(x/k)+a+512)*1048576+(Math.floor(y/k)+b+512)*1024+Math.floor(z/k)+c+512}
   // Abstand einer Fingerspitze zur Haut (Koordinaten des Modells)

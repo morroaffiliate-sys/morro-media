@@ -50,9 +50,9 @@ export class Sprechen{
   // erkannte Stimmung als Wort, zum Anzeigen
   get stimmung(){let n='ruhig',m=.25;for(const k in this.stark)if(this.stark[k]>m){m=this.stark[k];n=k}return this.modus==='aus'?'':WORT[n]}
   modell(scene,half){
-    this.teile=[];this.wurzel=scene;this.basis=scene.position.clone();this.half=half;const all=new Set;
+    this.teile=[];this.gesicht=null;this.wurzel=scene;this.basis=scene.position.clone();this.half=half;const all=new Set;
     scene.traverse(o=>{if(o.isMesh&&o.morphTargetDictionary){this.teile.push(o);for(const k in o.morphTargetDictionary)all.add(k)}});
-    this.eigen=VIS.slice(0,14).every(k=>all.has(k));this.kann=this.eigen||all.has('jawOpen');this.mund=[];scene.traverse(o=>{if(o.isMesh&&/Mundinneres/.test(o.name))this.mund.push(o.material)});this.w={};if(!this.kann)this.aus()
+    this.eigen=VIS.slice(0,14).every(k=>all.has(k));this.kann=this.eigen||all.has('jawOpen');this.mund=[];scene.traverse(o=>{if(o.isMesh&&/Mundinneres/.test(o.name))this.mund.push(o.material)});this.w={};this.lippe=null;scene.traverse(o=>{if(o.userData?.morro?.lippe)this.lippe=o.userData.morro.lippe});if(!this.kann)this.aus()
   }
   async wecken(){                    // muss aus einem Tippen heraus aufgerufen werden
     this.ctx??=new AudioContext({latencyHint:'interactive'});if(this.ctx.state!=='running')await this.ctx.resume().catch(()=>{});
@@ -143,7 +143,8 @@ export class Sprechen{
     for(const m of this.teile){const d=m.morphTargetDictionary,I=m.morphTargetInfluences,Z=this.sum??=new Map;Z.clear();const leg=(i,v)=>Z.set(i,(Z.get(i)||0)+v);
       for(const k in W){let v=W[k];if(/^eye(Wide|Squint)/.test(k))v*=lid;if(k in d)leg(d[k],v);else{const l=d[k+'Left'],r=d[k+'Right'];if(l!=null)leg(l,v);if(r!=null)leg(r,v);if(l==null&&r==null)for(const a of AUCH[k]||[])if(d[a]!=null)leg(d[a],v*.6)}}
       for(const[i,v]of Z)I[i]=clamp(v,0,i===d.browInnerUp?1.6:1.1)}
-    for(const m of this.mund)m.color.setScalar(1+.55*clamp(W.jawOpen||0));          // offener Mund: mehr Licht fällt hinein
+    const lp=this.lippe,ge=this.gesicht??=this.teile.find(m=>m.name==='Gesicht');if(lp&&ge){const y=[...lp.y],D=ge.morphTargetDictionary,I=ge.morphTargetInfluences;for(const k in lp.d){const v=I[D[k]]||0;if(v)for(let i=0;i<3;i++)y[i]+=v*lp.d[k][i]}for(const m of this.mund)m.userData.uDach?.value.set(y[0],y[1],y[2],lp.x)}
+    for(const m of this.mund)m.color.setScalar(1+.15*clamp(W.jawOpen||0));          // offener Mund: mehr Licht fällt hinein
     // ganz leichte Bewegung um den unteren Rand
     const a=an?1:this.wach?.45:0;this.nick+=(a-this.nick)*(1-Math.exp(-dt*2));if(this.wurzel&&this.half){const t=this.zeit,g=this.nick,G=this.stark,u=.75+.7*this.erregt,lg=this.lachAuf||0,rx=g*(u*(.013*rausch(t*.34,1)+.005*rausch(t*.93,2))+.0035*Math.sin(t*1.5+.5*rausch(t*.2,3))+.045*this.schlag+(this.ton?0:.016*this.betont)+.012*(W.jawOpen||0)*rausch(t*1.7,4)+lg*(.030*((this.lautW||0)-.45)-.018)+.050*G.traurig+.022*G.wuetend-.020*G.angst-.012*G.froh),ry=g*u*(.024*rausch(t*.27+5,5)+.008*rausch(t*.8,6)),rz=g*(u*(.013*rausch(t*.23,7)+.004*rausch(t*.7,8))+.018*G.traurig+.012*G.froh*rausch(t*.3,9)+.014*lg*rausch(t*.6,10)),e=this.neigung,s=this.wurzel,h=this.half.y,p=this.basis;
       s.rotation.set(rx+(e?.x||0),ry+(e?.y||0),rz+(e?.z||0));s.position.set(0,h,0).add(p).applyEuler(s.rotation);s.position.y-=h}
