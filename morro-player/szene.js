@@ -45,8 +45,8 @@ export class Kopie{
       const o=[8,15],ab=o.map(i=>[(g[i+4]-g[i])/g[i+2],(g[i+5]-g[i+1])/g[i+2]]),mi=[(ab[0][0]+ab[1][0])/2,(ab[0][1]+ab[1][1])/2];
       // Blick = Gesichtsdrehung plus Stellung der Iris im Auge
       const ist=[g[5]+Math.asin(klemm(mi[0]*1.2,-.9,.9)),g[6]-Math.asin(klemm((mi[1]+.04)*1.2,-.9,.9))],fehlt=[w[0]-ist[0],w[1]-ist[1]];
-      const nah=1-stufe(.45,.8,Math.hypot(fehlt[0],fehlt[1]*1.2)),ziel=[klemm(fehlt[0],-.34,.34)*nah,klemm(fehlt[1],-.2,.2)*nah];
+      const nah=1-stufe(.45,.8,Math.hypot(fehlt[0],fehlt[1]*1.2)),ziel=[klemm(fehlt[0],-.34,.34)*nah,klemm(fehlt[1],-.13,.17)*nah];
       const f=1-Math.exp(-dt/.09),v=this.a[a]||[0,0];this.a[a]=v.map((x,i)=>x+(ziel[i]-x)*f);
-      const b=[];o.forEach(i=>{const auf=O.augen*stufe(.12,.22,g[i+3])*stufe(.3,.6,g[0]);b.push(this.a[a][0]*.8*g[i+2],-this.a[a][1]*.8*g[i+2],auf)});
-      return{aug:[g[8],g[9],g[10],g[11],g[15],g[16],g[17],g[18]],blick:b}})}
+      const b=[];o.forEach(i=>{const auf=O.augen*stufe(.12,.22,g[i+3])*stufe(.3,.6,g[0]);b.push(this.a[a][0]*.8*g[i+2]*auf,-this.a[a][1]*.8*g[i+2]*auf,auf>.02?g[i+6]:0)});
+      return{aug:[g[8],g[9],g[10],g[11],g[15],g[16],g[17],g[18]],blick:b,iris:[g[12],g[13],g[19],g[20]],roll:g[7]}})}
 }
