@@ -8,6 +8,7 @@ import {FORMEN,rate} from './form.js';
 import {vorab} from './vorab.js';
 import {Szenen,NAMEN,starr,um3} from './puppe.js';
 import {Haut} from './haut.js';
+import {Buehne} from './buehne.js';
 import {Leiste,Laut,WEITEN,uhr,seitenBedienung} from './leiste.js';
 import {versatzOk} from './starr.js';
 import {mal,dreh,lage,um,punkt,richtung,weg,klemm,winkel,quat} from './mathe.js';
@@ -42,7 +43,7 @@ const paare=()=>[...liste.values()].filter(q=>q.film&&q.maske);
 async function weiter(d){const p=paare(),i=p.findIndex(q=>q.film.name===videoName);if(p.length<2)return;const q=p[(i+d+p.length)%p.length];await nimm(q.film,q.maske);await video.play()}
 async function zeige(){
   const ar=navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar').catch(()=>false),da=!!(maske&&videoName);
-  $('ar').disabled=$('messen').disabled=!da||!ar;$('vor').disabled=!da;$('sofort').hidden=!videoName||!!(maske&&!maske.live);$('sofort').disabled=!!maske;$('vorab').hidden=!videoName||!!(maske&&!maske.live);$('formzeile').hidden=!videoName;
+  $('ar').disabled=$('messen').disabled=!da||!ar;$('vor').disabled=$('schwarz').disabled=!da;$('sofort').hidden=!videoName||!!(maske&&!maske.live);$('sofort').disabled=!!maske;$('vorab').hidden=!videoName||!!(maske&&!maske.live);$('formzeile').hidden=!videoName;
   stand((videoName?`Video geladen: ${video.videoWidth} x ${video.videoHeight}`:'Video fehlt noch.')+'\n'+(maske?maske.live?`Ohne Maske: Erkennung läuft live (${maske.weg==='GPU'?'Grafikchip':'Prozessor'}).`:`Maske: ${Math.round(maske.dauer)} Sekunden`:'Maske fehlt noch.')+(paare().length>1?`\n${paare().length} Videos mit Maske, im Menü kannst du weiterschalten.`:'')+(da&&!ar?'\nIm Zimmer starten geht nur mit der Brille.':'')+(ergebnis?'\n\n'+ergebnis:''))}
 
 let laedt=false;
@@ -55,7 +56,7 @@ $('form').onchange=()=>{letzteZeit=-1;if(z)z.jetzt=null;if(maske?.live)maske.neu
 
 $('vorab').onclick=async()=>{
   if(rechnet){abbruch=true;return}if(laedt)return;
-  rechnet=true;abbruch=false;$('vorab').textContent='Abbrechen';$('ar').disabled=$('vor').disabled=$('messen').disabled=$('sofort').disabled=true;$('bild').style.display='none';z=null;let L=maske?.live?maske:null;
+  rechnet=true;abbruch=false;$('vorab').textContent='Abbrechen';$('ar').disabled=$('vor').disabled=$('schwarz').disabled=$('messen').disabled=$('sofort').disabled=true;$('bild').style.display='none';z=null;let L=maske?.live?maske:null;
   try{
     if(!L){stand('Erkennung lädt, einmalig etwa 35 MB ...');L=await new Live().fertig}
     const f=await vorab(video,L,FORMEN[$('form').value],(p,rest,n)=>stand(`Maske wird berechnet: ${Math.round(p*100)} %, noch etwa ${rest>90?Math.round(rest/60)+' Minuten':Math.round(rest)+' Sekunden'}.\nLass die Seite so lange offen.`),()=>abbruch);
@@ -102,16 +103,20 @@ function notfalls(dt=.016){
   if(ton){const d=maske.live&&!video.paused?klemm(t-zeitBild,0,.95):maske.live?hinkt:0;hinkt+=(d-hinkt)*(1-Math.exp(-dt/.5));ton.v.delayTime.setTargetAtTime(hinkt<.01?0:hinkt,ton.a.currentTime,.2);if(ton.a.state==='suspended'&&!video.paused)ton.a.resume().catch(()=>{})}}
 
 // ---- Ansicht auf der Seite
-let seitenZ=null;
-$('vor').onclick=async()=>{
+let seitenZ=null,seitenNr=0;
+const seitenZeichner=()=>{const c=$('bild');z=seitenZ=seitenZ||new Zeichner(c.getContext('webgl2',{alpha:true,premultipliedAlpha:true}));z.jetzt=null;z.fern=z.hals=z.haut=null;z.mono=false;z.sicht2=1;z.weit=0;letzteZeit=-1;return z};
+const buehne=new Buehne({video,bild:$('bild'),steuer:$('steuer'),ende(){seitenLeiste.aus();seitenNr++;zeige()}});
+$('schwarz').onclick=async()=>{const nr=++seitenNr;seitenZeichner();const meins=z;buehne.auf(z);seitenLeiste.an();
+  const lauf=()=>{if(nr!==seitenNr)return;if(z!==meins){buehne.zu();return}notfalls();seitenLeiste.male();buehne.male(maske,zeitBild);requestAnimationFrame(lauf)};lauf();await video.play().catch(()=>{})};
+$('vor').onclick=async()=>{const nr=++seitenNr;
   const c=$('bild');c.style.display='block';c.width=1280;c.height=800;
-  z=seitenZ=seitenZ||new Zeichner(c.getContext('webgl2',{alpha:true,premultipliedAlpha:true}));z.jetzt=null;letzteZeit=-1;
+  seitenZeichner();
   let gier=0,nick=0,p=null;
   c.onpointerdown=e=>{p=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId)};c.onpointerup=()=>p=null;
   c.onpointermove=e=>{if(!p)return;gier+=(e.clientX-p[0])*.003;nick+=(e.clientY-p[1])*.003;p=[e.clientX,e.clientY]};
   seitenLeiste.an();await video.play();
   const meins=z,f=1/Math.tan(.6),s=1.6;
-  const lauf=()=>{if(z!==meins){if(z!==seitenZ)seitenLeiste.aus();return}notfalls();seitenLeiste.male();z.leeren(null,1280,800);
+  const lauf=()=>{if(nr!==seitenNr)return;if(z!==meins){if(z!==seitenZ)seitenLeiste.aus();return}notfalls();seitenLeiste.male();z.leeren(null,1280,800);
     const cy=Math.cos(gier),sy=Math.sin(gier),cx=Math.cos(nick),sx=Math.sin(nick);
     const blick=[cy,sx*sy,-cx*sy,0,0,cx,sx,0,sy,-sx*cy,cx*cy,0,0,0,0,1];
     z.auge(0,[f/s,0,0,0,0,f,0,0,0,0,-1,-1,0,0,-.2,0],blick);requestAnimationFrame(lauf)};lauf()};
@@ -382,4 +387,4 @@ async function starten(messen,halter){
       if(T.auf){const m=mal(b,T.m);z.flaeche(v.projectionMatrix,m,[0,0,T.b,T.h],z.menue);for(const q of zeiger)z.flaeche(v.projectionMatrix,m,[q.x,q.y,.016,.016],null)}}};
   s.requestAnimationFrame(bild);
   if(window.pruef)Object.assign(window.pruef,{O,K,T,marker:()=>marker,ZL,SZ,HT,abnehmen,vorlage,speichern:()=>{speichert=true},puppe,stelle,ruecke,drehe,perspektive,licht,halt,menue,tonwert:()=>ton&&{zustand:ton.a.state,verzug:+ton.v.delayTime.value.toFixed(3),gerade:ton.gerade.gain.value,ort:ton.ort.gain.value},lage:()=>({mitte,nick,zoom:[...z.zoom],...O,tafel:performance.now()<bis,menue:T.auf,text,anker:!!anker,ort:K.welt?[...K.welt.slice(12,15)]:null,fehler:gl.getError()})})}
-window.pruef={video,LL,laut,get sitzung(){return sitzung},get verzug(){return verzug},get z(){return z},get maske(){return maske},holen,setArt:a=>{art=a},get stat(){return{rueck,holzahl,holzeit,versetzt,echtGeht}},get zeit(){return zeitBild}};
+window.pruef={video,LL,laut,buehne,get sitzung(){return sitzung},get verzug(){return verzug},get z(){return z},get maske(){return maske},holen,setArt:a=>{art=a},get stat(){return{rueck,holzahl,holzeit,versetzt,echtGeht}},get zeit(){return zeitBild}};
