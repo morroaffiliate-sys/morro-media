@@ -1,18 +1,23 @@
 // Findet den ausgedruckten Marker in den Kamerabildern der Quest und rechnet aus, wo er im Raum ist.
-import {createReferenceCamera,solveSingleTagPose,cvToGL,product,poseAt,matToQuat,quatSlerp,quatAngle,composeRigid,vectorRigid,diversity} from './lib/tag/src/index.mjs';
+import {createReferenceCamera,solveSingleTagPose,poseAt,matToQuat,quatAngle,diversity,det4} from './lib/tag/src/index.mjs';
+import {Ruhe,beide} from './ruhe.js';
 
-// Kantenlänge des schwarzen Quadrats in Millimetern
+// Kantenlänge des schwarzen Quadrats in Millimetern, genau wie in marker.pdf (Seite 1: Nr. 0, Seite 2: Nr. 1 und 2), gedruckt mit 100 %
 export const MARKER={0:160,1:80,2:45};
 const KEY='morro-design/kamera/v1';
+// Eine gespeicherte Einmessung ist nur brauchbar, wenn die Kamera starr und nah an der Brille sitzt
+const brauchbar=c=>{const X=c?.X;if(!Array.isArray(X)||X.length!==16||!X.every(Number.isFinite)||!(c.w>0)||!(c.fx>c.w*.2&&c.fx<c.w*4)||!(Math.abs(c.dt||0)<=250))return false;
+  for(const i of[0,4,8])if(Math.abs(Math.hypot(X[i],X[i+1],X[i+2])-1)>.02)return false;
+  return Math.abs(det4(X)-1)<.05&&Math.hypot(X[12],X[13],X[14])<.25};
 const H=[[-1,-1],[1,-1],[1,1],[-1,1]];
 
 export class Marker{
   constructor(video){
     this.video=video;this.history=[];this.rows=[];this.queue=[];this.pose=null;this.lastSeen=-1e9;this.error=null;this.count=0;
     this.phase='aus';            // aus · sucht · misst · rechnet · bereit
-    this.progress=0;this.quality=null;this.cal=this.load();this.f={p:null,q:null,t:0,v:[0,0,0],bad:0};this.onchange=()=>{};
+    this.progress=0;this.quality=null;this.cal=this.load();this.ruhe=new Ruhe;this.gesehen=-1e9;this.kante=0;this.start0=0;this.onchange=()=>{};
   }
-  load(){try{const c=JSON.parse(localStorage.getItem(KEY));return c&&c.X?.length===16&&c.fx>0?c:null}catch{return null}}
+  load(){try{const c=JSON.parse(localStorage.getItem(KEY));return brauchbar(c)?c:null}catch{return null}}
   async start(){
     this.error=null;
     if(!this.cam){
@@ -23,13 +28,13 @@ export class Marker{
     }
     const ok=await this.cam.start();
     if(!ok&&!this.cam.isRunning()){this.phase='aus';this.error=this.error||'Kamera nicht verfügbar';this.onchange();return false}
-    this.phase=this.cal?'sucht':'misst';this.rows=[];this.onchange();return true;
+    this.reset();this.phase=this.cal?'sucht':'misst';this.start0=performance.now();this.gesehen=this.lastSeen=-1e9;this.onchange();return true;
   }
   stop(){this.cam?.stop();this.phase='aus';this.pose=null;this.onchange()}
-  recalibrate(){this.cal=null;this.rows=[];this.progress=0;this.pose=null;this.f.p=null;this.phase='misst';this.onchange()}
+  recalibrate(){this.cal=null;this.rows=[];this.progress=0;this.pose=null;this.ruhe.leer();this.phase='misst';this.onchange()}
   get running(){return !!this.cam?.isRunning()}
   visible(now){return now-this.lastSeen<450}
-  reset(){this.history=[];this.rows=[];this.queue=[];this.f.p=null;this.pose=null}
+  reset(){this.history=[];this.rows=[];this.queue=[];this.ruhe.leer();this.pose=null}
 
   observe(o,s){
     this.count++;
@@ -41,7 +46,7 @@ export class Marker{
       if(!best||e>best.e)best={id:d.id,mm,e,corners:d.corners.map(p=>({x:p.x,y:p.y}))};
     }
     if(!best)return;
-    this.size=s.imageSize;this.near=best.e>90;this.queue.push({cap,...best});if(this.queue.length>8)this.queue.shift();
+    this.gesehen=performance.now();this.kante=best.e/s.imageSize[0];this.size=s.imageSize;this.near=best.e>90;this.queue.push({cap,...best});if(this.queue.length>8)this.queue.shift();
   }
 
   // jede Bildwiederholung der Brille
@@ -55,30 +60,27 @@ export class Marker{
       if(this.phase==='misst')this.collect(d);
       else if(this.cal)this.measure(d);
     }
-    // zwischen zwei Kamerabildern weich weiterführen
-    const f=this.f;if(!f.p||!this.cal)return;
-    const speed=Math.hypot(...f.v),sicher=Math.min(1,Math.max(0,(speed-.05)/.07)),lead=this.visible(now)?sicher*Math.min(.19,Math.max(0,(time-f.t)/1000)+1/(2*Math.PI*(1.1+30*speed))+1/30):0;
-    const goal=f.p.map((v,i)=>v+f.v[i]*lead),k=1-Math.exp(-dt*(12+18*sicher));
-    this.sp=this.sp?this.sp.map((v,i)=>v+(goal[i]-v)*k):goal;this.sq=this.sq?quatSlerp(this.sq,f.q,k):f.q;
-    if(Math.hypot(...goal.map((v,i)=>v-this.sp[i]))>.35){this.sp=goal;this.sq=f.q}
-    this.pose=composeRigid(this.sp,this.sq);
+    // zwischen zwei Kamerabildern weich weiterführen; verdeckt bleibt die letzte Stelle im Raum stehen
+    if(this.cal){const m=this.ruhe.bild(time,dt,this.visible(now));if(m)this.pose=m}
   }
 
   K(size=this.size){const s=size[0]/this.cal.w,fx=this.cal.fx*s;return{width:size[0],height:size[1],fx,fy:fx,cx:size[0]/2,cy:size[1]/2,k1:0}}
   measure(d){
-    const s=solveSingleTagPose(d,this.K(),{edgeMm:d.mm,minEdgePx:11,maxRmsPx:3});if(!s)return;
-    const head=poseAt(this.history,d.cap+this.cal.dt);if(!head)return;
-    const W=product(head,this.cal.X,cvToGL(s.pose)),p=[W[12],W[13],W[14]],q=matToQuat(W),f=this.f,t=d.cap+this.cal.dt;
-    if(!f.p||t-f.t>1500){Object.assign(f,{p,q,t,v:[0,0,0],bad:0});this.phase='bereit';this.onchange();return}
-    const h=Math.max(.008,(t-f.t)/1000),jump=Math.hypot(...p.map((v,i)=>v-f.p[i])),turn=quatAngle(q,f.q);
-    // ein flacher Marker kann aus der Ferne kurz „umkippen“: solche Einzelbilder verwerfen
-    if((turn>.55&&jump<.12||jump>.5)&&f.bad<6){f.bad++;return}
-    f.bad=0;const raw=p.map((v,i)=>(v-f.p[i])/h),kv=.35;f.v=f.v.map((v,i)=>v+(raw[i]-v)*kv);
-    const sp=Math.hypot(...f.v),a=c=>{const r=2*Math.PI*c*h;return r/(r+1)},ap=a(1.1+30*sp),aq=a(.9+5*turn/h*.25+9*sp);
-    f.p=f.p.map((v,i)=>v+(p[i]-v)*ap);f.q=quatSlerp(f.q,q,aq);f.t=t;
-    if(sp<.03)f.v=f.v.map(v=>v*.8);
-    if(this.phase!=='bereit'){this.phase='bereit';this.onchange()}
+    const K=this.K(),s=solveSingleTagPose(d,K,{edgeMm:d.mm,minEdgePx:11,maxRmsPx:3});if(!s)return;
+    const t=d.cap+this.cal.dt,head=poseAt(this.history,t);if(!head)return;
+    // Wie schnell dreht sich die Brille gerade? Dann sind Kamerabild und Blicklage schlechter zugeordnet
+    const v=poseAt(this.history,t-25),n=poseAt(this.history,t+25),wackel=v&&n?quatAngle(matToQuat(v),matToQuat(n))/.05:v?quatAngle(matToQuat(v),matToQuat(head))/.025:0;
+    if(this.ruhe.messung(beide(s.pose,d,K),head,this.cal.X,K,d,t,wackel)&&this.phase!=='bereit'){this.phase='bereit';this.onchange()}
   }
+
+  /** Kurzer Hinweis für den Nutzer, leer wenn alles gut ist. */
+  hinweis(now=performance.now()){
+    const weg=now-Math.max(this.gesehen,this.start0),da=now-this.gesehen<700,suche='Halte den Blick auf das ganze schwarze Quadrat, auch der weiße Rand muss frei sein. Am besten aus 40 cm bis 2 m und bei gutem Licht.';
+    if(!this.running)return this.phase==='aus'?'Die Kamera ist aus'+(this.error?' ('+this.error+')':'')+'. Tippe im Menü noch einmal auf „Marker“.':'';
+    if(this.phase==='rechnet')return'Kamera wird eingemessen. Einen Moment, ich rechne ...';
+    if(this.phase==='misst')return'Kamera einmessen, nur beim ersten Mal: '+Math.round(this.progress*100)+' %\n'+(da?this.kante<34/1280?'Geh näher an den Marker heran.':'Lass den Marker still. Geh langsam links und rechts um ihn herum, mal näher, mal weiter weg.':'Ich sehe den Marker nicht. '+suche);
+    if(!this.pose)return da?this.kante<14/1280?'Der Marker ist zu weit weg. Geh näher heran.':weg<1&&now-this.start0>6000?'Marker erkannt, aber die Lage ist noch unsicher. Geh etwas näher heran und bleib kurz ruhig.':'':weg>2500?'Marker noch nicht gefunden, das Gesicht bleibt so lange, wo es ist.\n'+suche:'';
+    return weg>2500&&weg<9000?'Marker gerade nicht zu sehen. Das Gesicht bleibt an der letzten Stelle stehen.':''}
 
   // Einmessen: der Marker liegt still, die Brille bewegt sich
   collect(d){
@@ -105,9 +107,9 @@ export class Marker{
       const r=data.result,v=r.validation;this.report=v;
       const good=v.passed,fair=v.positionP95Mm<22&&v.angleP95Deg<3&&v.translationSafe&&v.offsetSafe;
       if(!good&&!(fair&&rows.length>105))return again();
-      this.cal={w:size[0],fx:r.K.fx,X:r.viewerFromCameraGL,dt:r.timeOffsetMs,mm:v.positionP95Mm};this.quality=v.positionP95Mm;this.next=0;
+      const cal={w:size[0],h:size[1],fx:r.K.fx,X:r.viewerFromCameraGL,dt:r.timeOffsetMs,mm:v.positionP95Mm};if(!brauchbar(cal))return again();this.cal=cal;this.quality=v.positionP95Mm;this.next=0;
       try{localStorage.setItem(KEY,JSON.stringify(this.cal))}catch{}
-      this.f.p=null;this.sp=null;this.phase='sucht';this.rows=[];this.progress=1;this.onchange('fertig');
+      this.ruhe.leer();this.pose=null;this.phase='sucht';this.rows=[];this.progress=1;this.onchange('fertig');
     };
     w.postMessage({id:1,payload:{rows,history:this.history.slice(),imageSize:size,model:'centered-square'}});
   }
