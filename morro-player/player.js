@@ -98,7 +98,7 @@ async function brille(messen){
   sagen(messen?'Bitte geradeaus schauen ...':HILFE,messen?1e9:9000);
   const uebernehmen=()=>{z.weit=O.weit;z.sauber=O.sauber;z.hell=O.hell;merke('wahl',O);if(ton){ton.gerade.gain.value=O.ton?0:1;ton.ort.gain.value=O.ton?1:0}};
   s.onend=()=>{sitzung=null;merke(merk(),video.currentTime);video.pause();try{marker?.stop()}catch{}anker?.delete?.();z=null;zeige()};
-  const tonAn=()=>{if(ton||!O.ton&&!maske.live)return;try{const a=new AudioContext,q=a.createMediaElementSource(video),g=a.createGain(),h=a.createGain(),p=new PannerNode(a,{panningModel:'HRTF',distanceModel:'inverse',refDistance:1.2,rolloffFactor:.6});v=a.createDelay(1);q.connect(v);v.connect(g).connect(a.destination);v.connect(h).connect(p).connect(a.destination);ton={a,gerade:g,ort:h,p,v};g.gain.value=O.ton?0:1;h.gain.value=O.ton?1:0;a.resume()}catch(e){O.ton=0;sagen('Ton aus Richtung geht hier nicht.')}};
+  const tonAn=()=>{if(ton||!O.ton&&!maske.live)return;try{const a=new AudioContext,q=a.createMediaElementSource(video),g=a.createGain(),h=a.createGain(),p=new PannerNode(a,{panningModel:'HRTF',distanceModel:'inverse',refDistance:1.2,rolloffFactor:.6});const v=a.createDelay(1);q.connect(v);v.connect(g).connect(a.destination);v.connect(h).connect(p).connect(a.destination);ton={a,gerade:g,ort:h,p,v};g.gain.value=O.ton?0:1;h.gain.value=O.ton?1:0;a.resume()}catch(e){O.ton=0;sagen('Ton aus Richtung geht hier nicht.')}};
 
   // ---- Festmachen
   const vorn=(d=1.15,tief=.05)=>{const m=blickM||dreh(0,0),w=Math.atan2(m[8],m[10]);return{p:[auge[0]-Math.sin(w)*d,auge[1]-tief,auge[2]-Math.cos(w)*d],w}};
@@ -227,5 +227,5 @@ async function brille(messen){
       if(zeigen&&hinweis)z.flaeche(v.projectionMatrix,mal(b,hinweis),[0,0,1.1,.5],z.text);
       if(T.auf){const m=mal(b,T.m);z.flaeche(v.projectionMatrix,m,[0,0,T.b,T.h],z.menue);for(const q of zeiger)z.flaeche(v.projectionMatrix,m,[q.x,q.y,.016,.016],null)}}};
   s.requestAnimationFrame(bild);
-  if(window.pruef)Object.assign(window.pruef,{O,K,T,halt,menue,lage:()=>({mitte,nick,zoom:[...z.zoom],...O,tafel:performance.now()<bis,menue:T.auf,text,anker:!!anker,ort:K.welt?[...K.welt.slice(12,15)]:null,fehler:gl.getError()})})}
+  if(window.pruef)Object.assign(window.pruef,{O,K,T,halt,menue,tonwert:()=>ton&&{zustand:ton.a.state,verzug:+ton.v.delayTime.value.toFixed(3),gerade:ton.gerade.gain.value,ort:ton.ort.gain.value},lage:()=>({mitte,nick,zoom:[...z.zoom],...O,tafel:performance.now()<bis,menue:T.auf,text,anker:!!anker,ort:K.welt?[...K.welt.slice(12,15)]:null,fehler:gl.getError()})})}
 window.pruef={video,get verzug(){return verzug},get z(){return z},get maske(){return maske},holen,setArt:a=>{art=a},get stat(){return{rueck,holzahl,holzeit}},get zeit(){return zeitBild}};
