@@ -54,7 +54,7 @@ export class Kopie{
     this.auge=auge;    const s=this.messen(z,M,t,dt);if(!s||!this.welt)return null;const O=this.O,w=this.welt,p=[w[12],w[13],w[14]],d=[auge[0]-p[0],auge[1]-p[1],auge[2]-p[2]];
     const n=Math.atan2(d[1],Math.hypot(d[0],d[2])),k={folgt:1,bleibt:0,umgekehrt:-.3}[O.neig];
     let R,ort=p;const hb0=.074,ms=[hb0,hb0*s.h[1]/s.h[0]];this.blick=null;
-    if(O.puppe){const q=sitz(w,this.szenen?this.szenen.richtung(t,s.nl):[0,0],auge,ms,O.gross);R=q.R;ort=q.p;this.blick=q.blick}
+    if(O.puppe){const q=sitz(w,this.szenen?this.szenen.richtung(t,s.nl,O.auf?s.lang:0):[0,0],auge,ms,O.gross);R=q.R;ort=q.p;this.blick=q.blick}
     else if(O.dreh==='zu mir')R=dreh(Math.atan2(d[0],d[2]),-klemm(n*k,-1.25,1.25));
     else{// feste Drehung aus der Lage im Raum, Neigung je nach Wahl dazu
       const l=Math.hypot(w[0],w[1],w[2])||1,B=lage([...w],[0,0,0],1);for(let i=0;i<11;i++)B[i]=w[i]/l;

@@ -34,7 +34,10 @@ export class Szenen{
   art(r){const v=vektor(r);return Object.keys(RICHTUNG).reduce((a,b)=>abstand(v,vektor(RICHTUNG[a]))<=abstand(v,vektor(RICHTUNG[b]))+(a==='vorn'?.15:0)?a:b)}
   bei(t){return this.liste.find(s=>t>=s.a-.02&&t<s.b)||null}
   // Aus welcher Richtung ist das Bild zur Zeit t gefilmt?
-  richtung(t,lang){const s=this.bei(t);if(s)return s.aus;return lang?[klemm(-lang[0],-1.9,1.9),klemm(-lang[1],-1.2,1.2)]:[0,0]}
+  richtung(t,lang,rollen=0){const s=this.bei(t);if(s)return Math.abs(rollen)>.5?RICHTUNG[s.n]:s.aus;
+    // Liegt die Person im Bild, die gemessene Richtung genauso aufrichten wie das Bild
+    if(lang&&rollen){const c=Math.cos(rollen),q=Math.sin(rollen);lang=[lang[0]*c-lang[1]*q,lang[0]*q+lang[1]*c]}
+    return lang?[klemm(-lang[0],-1.9,1.9),klemm(-lang[1],-1.2,1.2)]:[0,0]}
   // In jedem Anzeigebild. blick: Richtung des Betrachters im Halsrahmen
   schritt(video,t,blick,dt,an,verstecken){
     let ziel=1;
