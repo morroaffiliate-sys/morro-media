@@ -1,19 +1,31 @@
 const KUGEL=`#version 300 es
-in vec2 p;uniform mat4 P,V;uniform vec4 q;out vec2 u;
-void main(){u=q.xy+p*q.zw;float l=(u.x-.5)*3.14159265,b=(.5-u.y)*3.14159265;
+in vec2 p;uniform mat4 P,V;uniform vec4 q;uniform vec3 zoom;out vec2 u;
+void main(){u=q.xy+p*q.zw;vec2 g=zoom.xy+(u-zoom.xy)*zoom.z;float l=(g.x-.5)*3.14159265,b=clamp((.5-g.y)*3.14159265,-1.57,1.57);
 vec4 w=vec4(sin(l)*cos(b)*20.,sin(b)*20.,-cos(l)*cos(b)*20.,1.);gl_Position=P*V*w;gl_Position.z=0.;}`;
 const FARBE=`#version 300 es
 precision highp float;precision highp sampler2DArray;
-in vec2 u;out vec4 f;uniform sampler2D bild;uniform sampler2DArray maske;uniform vec4 t,k0,k1;uniform vec2 lage;uniform float misch,weit;
-float m(vec4 k,float s){if(k.z<=0.)return 0.;vec2 x=(u-k.xy)/k.zw;if(any(lessThan(x,vec2(0)))||any(greaterThan(x,vec2(1))))return 0.;vec2 r=texture(maske,vec3(x,s)).rg;return mix(r.r,r.g,weit);}
+in vec2 u;out vec4 f;uniform sampler2D bild;uniform sampler2DArray maske;uniform vec4 t,k0,k1;uniform vec2 lage;uniform float misch,weit,sauber;
+float ms(vec4 k,float s,vec2 v){if(k.z<=0.)return 0.;vec2 x=(v-k.xy)/k.zw;if(any(lessThan(x,vec2(0)))||any(greaterThan(x,vec2(1))))return 0.;vec2 r=texture(maske,vec3(x,s)).rg;return mix(r.r,r.g,weit);}
+float am(vec2 v){return smoothstep(.06,.94,mix(ms(k0,lage.x,v),ms(k1,lage.y,v),misch));}
+vec3 farbe(vec2 v){return texture(bild,(v-t.xy)/t.zw).rgb;}
+const vec2 R[8]=vec2[8](vec2(1,0),vec2(.707,.707),vec2(0,1),vec2(-.707,.707),vec2(-1,0),vec2(-.707,-.707),vec2(0,-1),vec2(.707,-.707));
 void main(){if(any(lessThan(u,vec2(0)))||any(greaterThan(u,vec2(1))))discard;
-float a=mix(m(k0,lage.x),m(k1,lage.y),misch);a=smoothstep(.06,.94,a);if(a<.004)discard;f=vec4(texture(bild,(u-t.xy)/t.zw).rgb*a,a);}`;
+float a=am(u);if(a<.004)discard;vec3 c=farbe(u);
+if(sauber>0.){vec2 px=(k0.z>0.?k0.zw:k1.zw)/256.;float n=1.;for(int i=0;i<8;i+=2)n=min(n,min(am(u+R[i]*px*7.),am(u+R[i+1]*px*13.)));
+if(n<.9){vec3 s=vec3(0),h=vec3(0);float w=0.,wh=0.;
+for(int i=0;i<8;i++)for(int j=1;j<4;j++){vec2 v=u+R[i]*px*float(j*j)*1.7;float b=am(v);vec3 q=farbe(v);float g=b*b*b*b/float(j),e=(1.-b)*(1.-b)*(1.-b);s+=q*g;w+=g;h+=q*e;wh+=e;}
+if(w>.02){s/=w;const vec3 L=vec3(.2126,.7152,.0722);float y=dot(c,L),z=dot(s,L);
+if(wh>.02){h/=wh;vec3 cs=s/(z+.12),ch=h/(dot(h,L)+.12),cc=c/(y+.12),d=cs-ch;float l=dot(d,d),t=dot(cc-ch,d)/max(l,1e-4);
+c=mix(c,s*y/max(z,.03),(1.-smoothstep(.45,.95,t))*smoothstep(.004,.03,l)*sauber*smoothstep(.9,.5,n));}
+vec3 rein=s*clamp(mix(y,z,.45)/max(z,.03),.35,1.6);c=mix(c,rein,smoothstep(.97,.6,a)*sauber);}
+a*=mix(1.,smoothstep(0.,.35,a),sauber*.6);}}
+f=vec4(c*a,a);}`;
 const TAFEL=[`#version 300 es
 in vec2 p;uniform mat4 P,V;out vec2 u;void main(){u=p;gl_Position=P*V*vec4((p.x-.5)*1.1,-.42-p.y*.5,-1.5,1.);gl_Position.z=0.;}`,`#version 300 es
 precision mediump float;in vec2 u;out vec4 f;uniform sampler2D bild;void main(){f=texture(bild,u);}`];
 export class Zeichner{
   constructor(gl){
-    this.gl=gl;this.weit=0;this.jetzt=null;
+    this.gl=gl;this.weit=0;this.sauber=1;this.zoom=[.5,.5,1];this.jetzt=null;
     const bau=(v,f)=>{const p=gl.createProgram();for(const [a,q] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const s=gl.createShader(a);gl.shaderSource(s,q);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));gl.attachShader(p,s)}
       gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);const u={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const n=gl.getActiveUniform(p,i).name;u[n]=gl.getUniformLocation(p,n)}return{p,u}};
     this.a=bau(KUGEL,FARBE);this.b=bau(...TAFEL);
@@ -46,7 +58,7 @@ export class Zeichner{
   auge(a,P,V){
     const gl=this.gl,d=this.jetzt&&this.jetzt[a];if(!d)return;const k=huelle(d.k0,d.k1);if(!k)return;
     const {p,u}=this.a;gl.useProgram(p);gl.bindVertexArray(this.netz);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.maske);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,d.tex);
-    gl.uniform1i(u.bild,0);gl.uniform1i(u.maske,1);gl.uniformMatrix4fv(u.P,false,P);gl.uniformMatrix4fv(u.V,false,V);gl.uniform4fv(u.q,k);gl.uniform4fv(u.t,d.t);gl.uniform4fv(u.k0,d.k0);gl.uniform4fv(u.k1,d.k1);gl.uniform2fv(u.lage,d.lage);gl.uniform1f(u.misch,d.misch);gl.uniform1f(u.weit,this.weit);
+    gl.uniform1i(u.bild,0);gl.uniform1i(u.maske,1);gl.uniformMatrix4fv(u.P,false,P);gl.uniformMatrix4fv(u.V,false,V);gl.uniform4fv(u.q,k);gl.uniform4fv(u.t,d.t);gl.uniform4fv(u.k0,d.k0);gl.uniform4fv(u.k1,d.k1);gl.uniform2fv(u.lage,d.lage);gl.uniform1f(u.misch,d.misch);gl.uniform1f(u.weit,this.weit);gl.uniform1f(u.sauber,this.sauber);gl.uniform3fv(u.zoom,this.zoom);
     gl.drawElements(gl.TRIANGLES,this.n,gl.UNSIGNED_SHORT,0)}
   schrift(t){
     if(this.alt===t)return;this.alt=t;const gl=this.gl,c=this.tc||(this.tc=new OffscreenCanvas(1408,640)),x=c.getContext('2d');x.clearRect(0,0,1408,640);x.font='34px system-ui,sans-serif';
