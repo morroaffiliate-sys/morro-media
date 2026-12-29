@@ -16,7 +16,7 @@ export class Live{
   gefunden(d){this.sucht[d.a]=false;this.frei=true;if(d.f){const s=d.f[2]*4.6;this.kasten[d.a]=[d.f[0],d.f[1]+d.f[2]*.1,s];if(!this.kasten[1-d.a])this.kasten[1-d.a]=[...this.kasten[d.a]];this.nicht=null}else this.beiLeer?.(this.zuletzt)}
   // bei jedem neuen Videobild: Erkennung fuettern, wenn sie Zeit hat
   fuettern(video,t){
-    if(t<this.zuletzt||t-this.zuletzt>.6)this.leeren();this.zuletzt=t;
+    const uhr=performance.now()/1000;if(t<this.zuletzt||t-this.zuletzt>.6+1.2*(uhr-(this.uhr||0)))this.leeren();this.zuletzt=t;this.uhr=uhr;
     if(!this.frei)return;const eins=this.form.teile==='eins',beide=!eins&&(!this.einzeln||this.nr%12===0);
     for(const a of[0,1])if(!this.kasten[a]){if(!this.sucht[a]&&(performance.now()-(this.suchzeit||0)>300)){this.suchzeit=performance.now();this.sucht[a]=true;this.frei=false;const c=new OffscreenCanvas(1024,1024);hole(c.getContext('2d'),video,feld(video,this.form,a,true),[0,0,1,1]);const b=c.transferToImageBitmap();this.w.postMessage({art:'suche',nr:0,a,bild:b,nicht:this.nicht},[b])}return}
     this.frei=false;const k=this.kasten.map(q=>[q[0]-q[2]/2,q[1]-q[2]/2,q[2],q[2]]),bilder=[];

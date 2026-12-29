@@ -10,7 +10,7 @@ export class Maske{
     const n=e.getUint32(8,true),p=e.getUint32(0,true)+e.getUint32(4,true)*2**32,t=new DataView(await f.slice(p,p+n*12).arrayBuffer());
     o.tab=[];for(let i=0;i<n;i++)o.tab.push([t.getUint32(i*12,true)+t.getUint32(i*12+4,true)*2**32,t.getUint32(i*12+8,true)]);
     o.m=o.k.m;o.je=30;o.dauer=o.k.n*o.k.takt;o.bild=1/(o.k.fps||60);o.b=new Map;o.leer=new Uint8Array(o.m*o.m*2);
-    o.x=o.k.extra||0;
+    o.x=o.k.extra||0;o.aus=o.k.aus||[];
     // Masken vom Mac beziehen sich auf Breite und Hoehe des Auges. Ist das Bild nicht quadratisch, auf ein Quadrat umrechnen, sonst verzerrt sich alles
     const A=o.k.art,ew=/^(sbs|lr)$/.test(A)?o.k.w/2:o.k.w,eh=/^(ou|tb)$/.test(A)?o.k.h/2:o.k.h,S=Math.max(ew,eh);o.q=o.k.quadrat||Math.abs(ew/eh-1)<.02?null:[ew/S,eh/S];if(o.q)o.k.quadrat=1;
     o.auge=16+o.m*o.m+4*o.x;o.eins=(o.k.augen===1?1:2)*o.auge;await o.laden(0);return o}
