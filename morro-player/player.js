@@ -2,6 +2,7 @@ import {Maske} from './maske.js';
 import {Zeichner,huelle} from './zeichner.js';
 import {Tafel} from './tafel.js';
 import {Kopie} from './szene.js';
+import {Live} from './live.js';
 import {mal,dreh,lage,um,punkt,richtung,weg,klemm,winkel} from './mathe.js';
 const $=i=>document.getElementById(i),stand=t=>{$('stand').textContent=t};
 const video=document.createElement('video');
@@ -18,7 +19,7 @@ $('datei').onchange=async e=>{
   if(filme.length+masken.length<=2){const f=filme[0],m=masken[0];await nimm(f,m)}else{const erst=[...liste.values()].find(q=>q.film&&q.maske)||{film:filme[0],maske:masken[0]};await nimm(erst.film,erst.maske)}
   e.target.value=''};
 async function nimm(film,neueMaske){
-  if(neueMaske)maske=await Maske.oeffnen(neueMaske);
+  if(neueMaske){maske?.live&&maske.ende();maske=await Maske.oeffnen(neueMaske)}
   if(film){const f=film;
     if(video.src)URL.revokeObjectURL(video.src);
     videoName='';video.src=URL.createObjectURL(f);
@@ -30,15 +31,24 @@ const paare=()=>[...liste.values()].filter(q=>q.film&&q.maske);
 async function weiter(d){const p=paare(),i=p.findIndex(q=>q.film.name===videoName);if(p.length<2)return;const q=p[(i+d+p.length)%p.length];await nimm(q.film,q.maske);await video.play()}
 async function zeige(){
   const ar=navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar').catch(()=>false),da=!!(maske&&videoName);
-  $('ar').disabled=$('messen').disabled=!da||!ar;$('vor').disabled=!da;
-  stand((videoName?`Video: ${videoName}, ${video.videoWidth} x ${video.videoHeight}`:'Video fehlt noch.')+'\n'+(maske?`Maske: ${Math.round(maske.dauer)} Sekunden`:'Maske fehlt noch.')+(paare().length>1?`\n${paare().length} Videos mit Maske, im Menü kannst du weiterschalten.`:'')+(da&&!ar?'\nIm Zimmer starten geht nur mit der Brille.':'')+(ergebnis?'\n\n'+ergebnis:''))}
+  $('ar').disabled=$('messen').disabled=!da||!ar;$('vor').disabled=!da;$('sofort').hidden=!videoName||!!(maske&&!maske.live);$('sofort').disabled=!!maske;
+  stand((videoName?`Video: ${videoName}, ${video.videoWidth} x ${video.videoHeight}`:'Video fehlt noch.')+'\n'+(maske?maske.live?`Ohne Maske: Erkennung läuft live (${maske.weg==='GPU'?'Grafikchip':'Prozessor'}).`:`Maske: ${Math.round(maske.dauer)} Sekunden`:'Maske fehlt noch.')+(paare().length>1?`\n${paare().length} Videos mit Maske, im Menü kannst du weiterschalten.`:'')+(da&&!ar?'\nIm Zimmer starten geht nur mit der Brille.':'')+(ergebnis?'\n\n'+ergebnis:''))}
 
+$('sofort').onclick=async()=>{$('sofort').disabled=true;stand('Erkennung lädt, einmalig etwa 35 MB ...');const L=new Live;try{maske=await L.fertig;letzteZeit=-1}catch(e){L.ende();maske=null;$('sofort').disabled=false;stand('Die Live-Erkennung startet hier nicht: '+e.message);return}zeige()};
 // ---- Bild holen: genau dann, wenn der Browser ein neues Videobild meldet
 const ART=['Ausschnitt','Ganzes Bild'];
-let art=0,rueck=0,letzteRueck=0,zeitBild=0,holzeit=0,holzahl=0,letzteZeit=-1;
+let art=0,rueck=0,letzteRueck=0,zeitBild=0,holzeit=0,holzahl=0,letzteZeit=-1,verzug=.12;
 function holen(t){
   if(!z||!maske||Math.abs(t-letzteZeit)<1e-4)return;
   const a=performance.now();
+  if(maske.live){const L=maske;L.punkte=!!(window.pruef?.O?.augen);
+    // Ist die Erkennung langsam, werden nur die Bilder aufgehoben, die gerade geprueft werden
+    const los=L.fuettern(video,t);if(los||L.ms<170)z.lagern(video,L,t);letzteZeit=t;
+    // so weit hinterher zeigen, dass zu jedem Bild schon die Maske da ist
+    const spaet=t-L.bis;verzug=spaet<0||spaet>1?.12:Math.max(spaet+.004,verzug-.0006);verzug=Math.min(verzug,.21);if(L.ms>=170)verzug=0;
+    const p=L.ring.filter(p=>p.t>=0&&p.t<=Math.min(t-verzug,L.bis)+.002).reduce((a,b)=>!a||b.t>a.t?b:a,null);
+    if(p&&p.t!==zeitBild&&z.nimm(video,L,p.t,0,p)){zeitBild=p.t;holzahl++}
+    holzeit+=performance.now()-a;return}
   if(!z.nimm(video,maske,t,art))return;
   letzteZeit=t;zeitBild=t;holzeit+=performance.now()-a;holzahl++}
 function melden(jetzt,meta){rueck++;letzteRueck=performance.now();holen(meta.mediaTime);video.requestVideoFrameCallback(melden)}
@@ -79,7 +89,7 @@ async function brille(messen){
   await gl.makeXRCompatible();
   z=new Zeichner(gl);letzteZeit=-1;art=0;
   const schicht=new XRWebGLLayer(s,gl,{alpha:true,antialias:false,depth:false});s.updateRenderState({baseLayer:schicht});
-  try{const r=[...(s.supportedFrameRates||[])];if(r.length)await s.updateTargetFrameRate(r.includes(120)?120:Math.max(...r))}catch{}
+  try{const r=[...(s.supportedFrameRates||[])];if(r.length)await s.updateTargetFrameRate(maske.live&&r.includes(90)?90:r.includes(120)?120:Math.max(...r))}catch{}
   const raum=await s.requestReferenceSpace('local');
   let binde=null,tiefeAn=false;try{tiefeAn=O.davor&&s.depthUsage==='gpu-optimized';if(tiefeAn)binde=new XRWebGLBinding(s,gl)}catch{tiefeAn=false}
   const T=new Tafel,K=new Kopie(O);
@@ -88,7 +98,7 @@ async function brille(messen){
   sagen(messen?'Bitte geradeaus schauen ...':HILFE,messen?1e9:9000);
   const uebernehmen=()=>{z.weit=O.weit;z.sauber=O.sauber;z.hell=O.hell;merke('wahl',O);if(ton){ton.gerade.gain.value=O.ton?0:1;ton.ort.gain.value=O.ton?1:0}};
   s.onend=()=>{sitzung=null;merke(merk(),video.currentTime);video.pause();try{marker?.stop()}catch{}anker?.delete?.();z=null;zeige()};
-  const tonAn=()=>{if(ton||!O.ton)return;try{const a=new AudioContext,q=a.createMediaElementSource(video),g=a.createGain(),h=a.createGain(),p=new PannerNode(a,{panningModel:'HRTF',distanceModel:'inverse',refDistance:1.2,rolloffFactor:.6});q.connect(g).connect(a.destination);q.connect(h).connect(p).connect(a.destination);ton={a,gerade:g,ort:h,p}}catch(e){O.ton=0;sagen('Ton aus Richtung geht hier nicht.')}};
+  const tonAn=()=>{if(ton||!O.ton&&!maske.live)return;try{const a=new AudioContext,q=a.createMediaElementSource(video),g=a.createGain(),h=a.createGain(),p=new PannerNode(a,{panningModel:'HRTF',distanceModel:'inverse',refDistance:1.2,rolloffFactor:.6});v=a.createDelay(1);q.connect(v);v.connect(g).connect(a.destination);v.connect(h).connect(p).connect(a.destination);ton={a,gerade:g,ort:h,p,v};g.gain.value=O.ton?0:1;h.gain.value=O.ton?1:0;a.resume()}catch(e){O.ton=0;sagen('Ton aus Richtung geht hier nicht.')}};
 
   // ---- Festmachen
   const vorn=(d=1.15,tief=.05)=>{const m=blickM||dreh(0,0),w=Math.atan2(m[8],m[10]);return{p:[auge[0]-Math.sin(w)*d,auge[1]-tief,auge[2]-Math.cos(w)*d],w}};
@@ -123,7 +133,7 @@ async function brille(messen){
     {t:'Größe, Licht',k:[{t:'Kleiner',tu:()=>groesse(1/1.12)},{t:'Größer',tu:()=>groesse(1.12)},{t:'Dunkler',tu:()=>{O.hell=klemm(O.hell-.08,.3,1.8);uebernehmen()}},{t:'Heller',tu:()=>{O.hell=klemm(O.hell+.08,.3,1.8);uebernehmen()}}]},
     ...(paare().length>1?[{t:'Video',k:[{t:'Voriges',tu:()=>weiter(-1)},{t:'Nächstes',tu:()=>weiter(1)}]}]:[]),
     {t:'',k:[{t:'−10 s',tu:()=>springen(-10)},{t:video.paused?'Weiter':'Pause',tu:()=>video.paused?video.play():video.pause()},{t:'+10 s',tu:()=>springen(10)},{t:'Zurücksetzen',tu:()=>{Object.assign(O,WERK,{halt:O.halt});zurueck();uebernehmen()}},{t:'Schließen',tu:()=>{T.auf=false}}]}];
-  const titelzeile=()=>`${uhr(video.currentTime)} von ${uhr(video.duration||0)}`+(O.augen&&!maske.x?'   (Augenkontakt braucht eine neue Maske)':O.halt==='marker'&&marker?`   ${{misst:'Marker einmessen '+Math.round(marker.progress*100)+' %',rechnet:'rechnet ...',sucht:'Marker suchen',bereit:'Marker gefunden'}[marker.phase]||''}`:'');
+  const titelzeile=()=>`${uhr(video.currentTime)} von ${uhr(video.duration||0)}`+(maske.live?`   live: ${maske.rate.toFixed(0)} Masken/s, ${maske.ms.toFixed(0)} ms`:O.augen&&!maske.x?'   (Augenkontakt braucht eine neue Maske)':O.halt==='marker'&&marker?`   ${{misst:'Marker einmessen '+Math.round(marker.progress*100)+' %',rechnet:'rechnet ...',sucht:'Marker suchen',bereit:'Marker gefunden'}[marker.phase]||''}`:'');
   const menue=()=>{T.auf=!T.auf;bis=0;if(T.auf){const m=blickM||dreh(0,0),w=Math.atan2(m[8],m[10])-.38;T.m=lage(dreh(w,-.22),[auge[0]-Math.sin(w)*.85,auge[1]-.2,auge[2]-Math.cos(w)*.85])}};
   const springen=d=>{video.currentTime=klemm(video.currentTime+d,0,Math.max(0,video.duration-.1));if(!T.auf)sagen(uhr(video.currentTime)+' von '+uhr(video.duration))};
   const zurueck=()=>{z.zoom=[.5,.5,1];nick=0;mitte=null;O.gross=1;if(O.halt!=='blick'){if(O.halt==='raum'){K.setzen(vorn());loesen();ankerWill=true}else K.rel=null}};
@@ -177,7 +187,7 @@ async function brille(messen){
     else if(phase===1&&alt>7000){mess[0]=auswerten(z0,zaehler());O.halt='raum';O.relief=1;K.setzen(vorn());sagen('Test 2 von 2 läuft: im Raum ...',1e9);schritt(2)}
     else if(phase===2&&alt>2000)schritt(3);
     else if(phase===3&&alt>7000){mess[1]=auswerten(z0,zaehler());
-      ergebnis=`${zeile('Original',mess[0])}\n${zeile('Im Raum',mess[1])}\n${navigator.userAgent.match(/Quest[^;)]*/)?.[0]||''}`;sagen(ergebnis+'\n\nDie Werte stehen nachher auch auf der Seite.',20000);schritt(9)}};
+      ergebnis=`${maske.live?`Live-Erkennung (${maske.weg==='GPU'?'Grafikchip':'Prozessor'}): ${maske.rate.toFixed(0)} Masken/s, ${maske.ms.toFixed(0)} ms je Bild${maske.einzeln?', nur ein Auge':''}\n`:''}${zeile('Original',mess[0])}\n${zeile('Im Raum',mess[1])}\n${navigator.userAgent.match(/Quest[^;)]*/)?.[0]||''}`;sagen(ergebnis+'\n\nDie Werte stehen nachher auch auf der Seite.',20000);schritt(9)}};
 
   uebernehmen();tonAn();
   if(O.halt==='raum'&&!messen&&s.restorePersistentAnchor){const id=lies('platz',null);if(id)s.restorePersistentAnchor(id).then(a=>{if(anker||O.halt!=='raum'){return}anker=a;ankerWill=false;K.rel=[...lage(dreh(0,0),[0,0,0])]}).catch(()=>{ankerWill=true});else ankerWill=true}else if(O.halt==='raum')ankerWill=true;
@@ -201,6 +211,7 @@ async function brille(messen){
     const D=O.halt==='blick'?null:K.bild(z,maske,zeitBild,auge,dt);
     z.gesicht=K.augen(maske,zeitBild,D,dt);
     if(now-gespeichert>5000){gespeichert=now;merke(merk(),video.currentTime)}
+    if(ton)ton.v.delayTime.setTargetAtTime(maske.live?verzug:0,ton.a.currentTime,.3);
     if(ton&&O.ton){if(ton.a.state==='suspended')ton.a.resume();const L=ton.a.listener,f=richtung(blickM,[0,0,-1]),u=richtung(blickM,[0,1,0]);
       let p=D?[D.M[12],D.M[13],D.M[14]]:null;if(!p){const m=mittelpunkt(),r=richtung(dreh(mitte,nick),[Math.sin((m[0]-.5)*Math.PI),Math.sin((.5-m[1])*Math.PI),-Math.cos((m[0]-.5)*Math.PI)]);p=auge.map((v,i)=>v+r[i]*1.2)}
       if(L.positionX){[L.positionX,L.positionY,L.positionZ].forEach((q,i)=>q.value=auge[i]);[L.forwardX,L.forwardY,L.forwardZ].forEach((q,i)=>q.value=f[i]);[L.upX,L.upY,L.upZ].forEach((q,i)=>q.value=u[i])}else{L.setPosition(...auge);L.setOrientation(...f,...u)}
@@ -217,4 +228,4 @@ async function brille(messen){
       if(T.auf){const m=mal(b,T.m);z.flaeche(v.projectionMatrix,m,[0,0,T.b,T.h],z.menue);for(const q of zeiger)z.flaeche(v.projectionMatrix,m,[q.x,q.y,.016,.016],null)}}};
   s.requestAnimationFrame(bild);
   if(window.pruef)Object.assign(window.pruef,{O,K,T,halt,menue,lage:()=>({mitte,nick,zoom:[...z.zoom],...O,tafel:performance.now()<bis,menue:T.auf,text,anker:!!anker,ort:K.welt?[...K.welt.slice(12,15)]:null,fehler:gl.getError()})})}
-window.pruef={video,get z(){return z},get maske(){return maske},holen,setArt:a=>{art=a},get stat(){return{rueck,holzahl,holzeit}},get zeit(){return zeitBild}};
+window.pruef={video,get verzug(){return verzug},get z(){return z},get maske(){return maske},holen,setArt:a=>{art=a},get stat(){return{rueck,holzahl,holzeit}},get zeit(){return zeitBild}};

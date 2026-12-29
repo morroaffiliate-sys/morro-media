@@ -56,11 +56,20 @@ export class Zeichner{
     this.netz=gl.createVertexArray();gl.bindVertexArray(this.netz);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(i),gl.STATIC_DRAW);this.n=i.length;
     const tex=(z=gl.TEXTURE_2D)=>{const t=gl.createTexture();gl.bindTexture(z,t);for(const [k,w] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(z,k,w);return t};
-    this.voll=tex();this.teil=[tex(),tex()];this.text=tex();this.menue=tex();this.maske=tex(gl.TEXTURE_2D_ARRAY);this.fach=[-1,-1,-1,-1];
+    this.neueTex=tex;this.voll=tex();this.teil=[tex(),tex()];this.text=tex();this.menue=tex();this.maske=tex(gl.TEXTURE_2D_ARRAY);this.fach=[-1,-1,-1,-1];
     this.lein=[null,null];this.kasten=[null,null];gl.pixelStorei(gl.UNPACK_ALIGNMENT,1)}
   leeren(fb,w,h){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
   // Videobild und passende Masken gemeinsam uebernehmen
-  nimm(video,M,t,art){
+  // Sofort-Modus: Videobild zwischenlagern, bis seine Maske da ist
+  lagern(video,L,t){
+    const gl=this.gl,W=video.videoWidth/2,H=video.videoHeight,K=L.kasten;if(!K[0]||!K[1])return;
+    let p=L.ring.length<14?null:L.ring.reduce((a,b)=>a.t<b.t?a:b);if(!p){p={tex:[this.neueTex(),this.neueTex()],k:[null,null],t:-1};L.ring.push(p)}
+    gl.activeTexture(gl.TEXTURE0);
+    for(const a of[0,1]){const s=Math.min(1,K[a][2]*1.14),x=Math.max(0,Math.min(1-s,K[a][0]-s/2)),y=Math.max(0,Math.min(1-s,K[a][1]-s/2)),n=Math.min(1024,Math.max(256,Math.ceil(s*H/128)*128));let l=this.lein[a];
+      if(!l||l.canvas.width<n||l.canvas.width>n*1.6)l=this.lein[a]=new OffscreenCanvas(n,n).getContext('2d',{alpha:false,desynchronized:true});
+      const c=l.canvas.width;l.drawImage(video,(a+x)*W,y*H,s*W,s*H,0,0,c,c);gl.bindTexture(gl.TEXTURE_2D,p.tex[a]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,l.canvas);p.k[a]=[x,y,s,s]}
+    p.t=t}
+  nimm(video,M,t,art,platz=null){
     const gl=this.gl,m=M.m,[i,j,misch]=M.stelle(t),q=[[M.hol(i,0),M.hol(j,0)],[M.hol(i,1),M.hol(j,1)]];
     if(q.flat().some(x=>!x))return false;
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.maske);
@@ -68,6 +77,7 @@ export class Zeichner{
     if(this.m!==m){this.m=m;gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RG8,m,m,4,0,gl.RG,gl.UNSIGNED_BYTE,null);this.puffer=new Uint8Array(m*m*2);this.fach=[-1,-1,-1,-1]}
     const lege=(n,a,d)=>{const f=a*2+n%2;if(this.fach[f]===n)return f;const o=this.puffer,r=d.r;for(let x=0,l=m*m;x<l;x++){const b=r[x];o[2*x]=(b>>4)*17;o[2*x+1]=(b&15)*17}gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,f,m,m,1,gl.RG,gl.UNSIGNED_BYTE,o);this.fach[f]=n;return f};
     const neu=[0,1].map(a=>({k0:q[a][0].k,k1:q[a][1].k,misch,lage:[lege(i,a,q[a][0]),i===j?a*2+i%2:lege(j,a,q[a][1])]}));
+    if(platz){neu[0].tex=platz.tex[0];neu[1].tex=platz.tex[1];neu[0].t=platz.k[0];neu[1].t=platz.k[1];this.jetzt=neu;return true}
     gl.activeTexture(gl.TEXTURE0);
     if(art===1){gl.bindTexture(gl.TEXTURE_2D,this.voll);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,video);neu[0].tex=neu[1].tex=this.voll;neu[0].t=[0,0,2,1];neu[1].t=[-1,0,2,1]}
     else for(let a=0;a<2;a++){
