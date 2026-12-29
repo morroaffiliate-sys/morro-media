@@ -7,6 +7,7 @@ import {Zimmer} from './zimmer.js';
 import {FORMEN,rate} from './form.js';
 import {vorab} from './vorab.js';
 import {Szenen,NAMEN,starr,um3} from './puppe.js';
+import {Haut} from './haut.js';
 import {Leiste,Laut,WEITEN,uhr,seitenBedienung} from './leiste.js';
 import {versatzOk} from './starr.js';
 import {mal,dreh,lage,um,punkt,richtung,weg,klemm,winkel,quat} from './mathe.js';
@@ -131,7 +132,7 @@ const seitenLeiste=seitenBedienung($('steuer'),LL,laut);
 const kennung=n=>{let a=5381,b=52711;for(const c of n){const k=c.codePointAt(0);a=Math.imul(a,33)^k;b=Math.imul(b,31)+k|0}return '#'+(a>>>0).toString(36)+(b>>>0).toString(36)};
 try{for(const k of Object.keys(localStorage))if(k.startsWith('morro-player/stelle/')&&!k.startsWith('morro-player/stelle/#'))localStorage.removeItem(k)}catch{}
 const HILFE='Lang drücken oder Taste A / X: Menü mit allen Einstellungen.\nKurz drücken: Pause. Halten und ziehen: verschieben. Mit beiden Händen: Größe.\nStick links/rechts: springen, Taste B / Y: Gesicht wieder nach vorn.';
-const WERK={halt:'blick',dreh:'zu mir',neig:'folgt',augen:0,ruhig:1,relief:1,weit:0,sauber:1,hell:1,ton:0,gross:1,davor:0,auf:1,licht:0,nah:1,puppe:0,szene:1,rueck:0};
+const WERK={halt:'blick',dreh:'zu mir',neig:'folgt',augen:0,ruhig:1,relief:1,weit:0,sauber:1,hell:1,ton:0,gross:1,davor:0,auf:1,licht:0,nah:1,puppe:0,szene:1,rueck:0,stereo:2,hautton:null,hautregler:null};
 let ton=null;
 $('kamera').onclick=async()=>{try{(await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}})).getTracks().forEach(t=>t.stop());$('kamera').textContent='Kamera ist erlaubt'}catch{$('kamera').textContent='Kamera wurde nicht erlaubt. Das geht in den Browser-Einstellungen unter Berechtigungen.'}};
 $('ar').onclick=()=>brille(false);$('messen').onclick=()=>brille(true);
@@ -142,7 +143,7 @@ async function brille(messen){
   catch(e){sitzung=null;z=null;video.pause();if(h.s&&!h.aus)h.s.end().catch(()=>{});await zeige();if(!h.aus)stand('Der Start hat nicht geklappt: '+(e.message||e)+'\nTippe noch einmal auf den Knopf.')}
   startet=false}
 async function starten(messen,halter){
-  const O={...WERK,...lies('wahl',{})};if(O.halt!=='blick')O.halt='raum';if(messen)O.halt='blick';
+  const O={...WERK,...lies('wahl',{})};const amStart=O.puppe&&/^(links|rechts)$/.test(O.halt)?O.halt:null;if(O.halt!=='blick')O.halt='raum';if(messen)O.halt='blick';
   const merk=()=>'stelle/'+kennung(videoName),alt0=lies(merk(),0);if(!messen&&alt0>5&&alt0<video.duration-5)video.currentTime=alt0;
   await video.play();
   const wunsch={optionalFeatures:['local-floor','hand-tracking','anchors']};let s;
@@ -167,6 +168,7 @@ async function starten(messen,halter){
 
   // ---- Festmachen
   const vorn=(d=1.15,tief=.05)=>{const m=blickM||dreh(0,0),w=Math.atan2(m[8],m[10]);return{p:[auge[0]-Math.sin(w)*d,auge[1]-tief,auge[2]-Math.cos(w)*d],w}};
+  let verdeckt=0,dtBild=.01,echtPos=false;
   const loesen=()=>{anker?.delete?.();anker=null;ankerWill=false};
   let haltNr=0;raum.addEventListener?.('reset',()=>marker?.reset());
   async function halt(h){
@@ -183,26 +185,57 @@ async function starten(messen,halter){
       // Bis der Marker gefunden ist, bleibt alles, wie es war: das Original als Original, sonst am bisherigen Ort
       O.halt=h;K.frei();K.anHand=false;const v=lies('versatz2',null);K.rel=versatzOk(v);if(v&&!K.rel)merke('versatz2',null);
       if(ausBlick){warte=true;K.welt=null}else K.gleiten();sagen('Schau den Marker an.',4000);tippT=0;tippAlt=''}
-    else{O.halt=h;K.frei();if(h==='raum')ankerWill=true;K.anHand=h==='links'||h==='rechts'}
+    else{O.halt=h;K.frei();if(h==='raum')ankerWill=true;const hand=h==='links'||h==='rechts';K.anHand=hand&&!O.puppe;K.gleit=null;verdeckt=0;
+      // Controller an der Puppe: gespeicherter Sitz, sonst bleibt das Gesicht dort, wo es gerade ist, und haengt ab jetzt am Controller
+      if(hand&&O.puppe){const v=versatzOk(lies('griff/'+h,null));if(v){K.gleiten();K.rel=v}sagen(v?'Das Gesicht sitzt wieder wie beim letzten Mal am Controller.':'Das Gesicht hängt jetzt am Controller. Setz es mit dem anderen Controller genau auf den Hals.',6000)}}
     uebernehmen()}
   const traeger=fr=>{ // Woran haengt es gerade? null: nicht zu sehen
     if(O.halt==='marker')return marker&&marker.pose||null;
-    const seite=O.halt==='links'?'left':'right';for(const q of s.inputSources)if(q.handedness===seite&&q.gripSpace){const p=fr.getPose(q.gripSpace,raum);if(p)return p.transform.matrix}return null};
+    const seite=O.halt==='links'?'left':'right';for(const q of s.inputSources)if(q.handedness===seite&&q.gripSpace){const p=fr.getPose(q.gripSpace,raum);if(p&&!p.emulatedPosition)echtPos=true;if(p&&!(O.puppe&&echtPos&&p.emulatedPosition)){if(verdeckt>.4&&O.puppe)K.gleiten();verdeckt=0;return p.transform.matrix}}
+    // Verdeckt: die geschaetzte Lage driftet schnell weg, darum bleibt das Gesicht an der letzten Stelle
+    verdeckt+=dtBild;return null};
+  // Der Controller an der Puppe bedient nichts, solange ein anderer da ist
+  const amKoerper=q=>O.puppe&&(O.halt==='links'&&q.handedness==='left'||O.halt==='rechts'&&q.handedness==='right')&&[...s.inputSources].some(w=>w!==q&&w.targetRayMode==='tracked-pointer'&&w.handedness!==q.handedness);
 
   // ---- Menue
   const wahl=(t,f,l)=>({t,k:l.map(([n,v])=>({t:n,an:O[f]===v?1:0,tu:()=>{O[f]=v;if(f==='ton')tonAn();uebernehmen()}}))});
   const feste=(t,f,l,tu)=>({t,k:l.map(([n,v])=>({t:n,an:O[f]===v?1:0,tu:()=>tu(v)}))});
   let seite=0;
   // Gesicht auf dem Hals einer Puppe ausrichten. Alles gilt relativ zum Marker (oder Ort im Raum) und wandert mit
-  const sichern=()=>{K.neu();if(O.halt==='marker'&&K.rel)merke('versatz2',K.rel);else if(O.halt==='raum'){loesen();ankerWill=true}};
+  const sichern=()=>{K.neu();if(O.halt==='marker'&&K.rel)merke('versatz2',K.rel);else if(O.puppe&&K.rel&&/^(links|rechts)$/.test(O.halt))merke('griff/'+O.halt,K.rel);else if(O.halt==='raum'){loesen();ankerWill=true}};
   const ruecke=(x,y,h)=>{if(!K.welt)return;const R=starr(K.welt);for(let i=0;i<3;i++)K.welt[12+i]+=R[i]*x+R[4+i]*y+R[8+i]*h;sichern()};
   const drehe=(achse,g)=>{if(!K.welt)return;const p=[...K.welt.slice(12,15)];K.welt=lage(mal(starr(K.welt),um3(achse,g*Math.PI/180)),p);sichern()};
   const stelle=liegt=>{if(!O.puppe)puppe(1);if(!K.welt)return;const p=[...K.welt.slice(12,15)],w=Math.atan2(auge[0]-p[0],auge[2]-p[2]),v=[Math.sin(w),0,Math.cos(w)];
     // steht: Gesicht zu mir. liegt auf dem Ruecken: Gesicht nach oben, Scheitel von mir weg (ich stehe an den Fuessen)
     const y=liegt?v.map(a=>-a):[0,1,0],h=liegt?[0,1,0]:v,x=[y[1]*h[2]-y[2]*h[1],y[2]*h[0]-y[0]*h[2],y[0]*h[1]-y[1]*h[0]];K.welt=lage([...x,0,...y,0,...h,0,0,0,0,1],p);sichern()};
-  const puppe=v=>{if(O.puppe===v)return;O.puppe=v;if(v&&O.halt==='blick')halt('raum').then(()=>stelle(false));else if(K.welt)ruecke(0,v?-.13:.13,0);uebernehmen()};
+  const puppe=v=>{if(O.puppe===v&&!(v&&O.halt==='blick'))return;O.puppe=v;if(v&&O.halt==='blick')halt('raum').then(()=>stelle(false));else if(K.welt)ruecke(0,v?-.13:.13,0);uebernehmen()};
+  // Hautton: im Kamerabild der Brille abnehmen oder von Hand einstellen
+  const HT=new Haut,regler=(i,d)=>{const r=[...O.hautregler||[0,0,0]];r[i]=klemm(r[i]+d,-8,8);O.hautregler=r;uebernehmen()};
+  const abnehmen=async()=>{
+    if(maske.live){sagen('Das geht nur mit einer berechneten Maske.',4000);return}T.auf=false;const eigen=!(marker&&marker.running)&&!ZL.an;
+    try{if(eigen)await ZL.start()}catch{sagen('Dafür braucht die Seite die Kamera. Beende einmal und tippe auf der Seite unter „Weitere Werkzeuge“ auf „Kamera erlauben“.',8000);return}
+    for(let i=4;i>0;i--){sagen('Geh nah heran und schau genau auf die Haut der Puppe, am besten auf den Hals ... '+i,1500);await new Promise(r=>setTimeout(r,1000));if(sitzung!==s)return}
+    const p=Haut.puppe(marker&&marker.running?marker.video:ZL.v);if(eigen&&!O.licht)ZL.stop();HT.messen(z,maske,zeitBild,videoName);
+    if(!p||!HT.farbe||HT.von!==videoName){sagen(p?'Im Video ist gerade keine Haut zu erkennen. Versuch es an einer Stelle, an der das Gesicht von vorn zu sehen ist.':'Die Kamera hat kein Bild geliefert. Versuch es noch einmal.',6000);return}
+    O.hautton=Haut.ziel(p,HT.farbe);O.hautregler=null;uebernehmen();sagen('Der Hautton ist angepasst. Feiner geht es auf der Seite „Hautton“.',4000)};
+  const zahl=i=>{const v=O.hautregler?.[i]||0;return v?(v>0?'+':'−')+Math.abs(v):'0'};
+  const hautseite=()=>[
+    {t:'',k:[{t:'Von der Puppe abnehmen',br:2,wichtig:1,tu:abnehmen},{t:'Zurücksetzen',tu:()=>{O.hautton=O.hautregler=null;uebernehmen()}}]},
+    ...[['Helligkeit','Dunkler','Heller'],['Wärme','Kühler','Wärmer'],['Röte','Blasser','Rosiger']].map(([t,a,b],i)=>({t,k:[{t:a,tu:()=>regler(i,-1)},{t:zahl(i),tu:()=>regler(i,-(O.hautregler?.[i]||0))},{t:b,tu:()=>regler(i,1)}]})),
+    wahl('Ausschnitt','weit',[['Eng',0],['Mit Hals',1],['Hals weich',2]])];
+  // Vorlagen: Sitz, Groesse und Hautton fuer mehrere Puppen merken
+  let speichert=false;const FELDER=['gross','puppe','weit','hautton','hautregler','szene','rueck'];
+  const vorlage=i=>{
+    if(speichert){speichert=false;merke('vorlage/'+i,{...Object.fromEntries(FELDER.map(f=>[f,O[f]])),rel:O.halt!=='raum'&&O.halt!=='blick'&&K.rel?[...K.rel]:null,an:O.halt,dreh:K.welt?starr(K.welt):null});sagen('Vorlage '+i+' ist gespeichert.',2500);return}
+    const v=lies('vorlage/'+i,null);if(!v){sagen('Vorlage '+i+' ist noch leer. Erst „Speichern“, dann die Nummer.',4000);return}
+    for(const f of FELDER)if(f in v)O[f]=v[f];
+    if(v.rel&&O.halt!=='raum'&&O.halt!=='blick'&&(v.an||'marker')===O.halt&&versatzOk(v.rel)){K.gleiten();K.rel=[...v.rel];merke(O.halt==='marker'?'versatz2':'griff/'+O.halt,K.rel)}
+    else if(K.welt&&Array.isArray(v.dreh)&&v.dreh.length===16&&v.dreh.every(Number.isFinite)){K.welt=lage(starr(v.dreh),[...K.welt.slice(12,15)]);sichern()}
+    uebernehmen();sagen('Vorlage '+i+' geladen.',2000)};
   const puppenseite=()=>[
+    {t:'Vorlage',k:[...[1,2,3].map(i=>({t:lies('vorlage/'+i,null)?String(i):i+' (leer)',tu:()=>vorlage(i)})),{t:speichert?'Nummer wählen':'Speichern',an:speichert?1:0,tu:()=>{speichert=!speichert}}]},
     feste('Gesicht sitzt','puppe',[['Frei',0],['Auf der Puppe',1]],puppe),
+    feste('Hängt fest','halt',[['Im Raum','raum'],['Controller L','links'],['Controller R','rechts']],halt),
     {t:'Puppe steht',k:[{t:'Ich stehe vor ihr: ausrichten',tu:()=>stelle(false)}]},
     {t:'Puppe liegt',k:[{t:'Ich stehe an den Füßen: ausrichten',tu:()=>stelle(true)}]},
     {t:'Sitz am Hals',k:[{t:'Höher',tu:()=>ruecke(0,.01,0)},{t:'Tiefer',tu:()=>ruecke(0,-.01,0)},{t:'Vor',tu:()=>ruecke(0,0,.01)},{t:'Zurück',tu:()=>ruecke(0,0,-.01)}]},
@@ -215,7 +248,7 @@ async function starten(messen,halter){
     // Oben steht auf jeder Seite dasselbe: Zeitleiste und die haeufigsten Knoepfe
     {leiste:LL},
     {t:'',k:[{t:LL.knopf(-1),tu:()=>springen(-1)},{t:LL.laeuft?'Pause':'Weiter',tu:()=>video.paused?video.play():video.pause()},{t:LL.knopf(1),tu:()=>springen(1)},{t:laut.stumm?'Ton an':'Ton aus',an:laut.stumm?1:0,tu:()=>laut.umschalten()},{t:'Schließen',tu:()=>{T.auf=false}}]},
-    {t:'',k:[['Das Wichtigste',0],['Puppe',2],['Mehr',1]].map(([n,v])=>({t:n,an:seite===v?1:0,tu:()=>{seite=v}}))},
+    {t:'',k:[['Das Wichtigste',0],['Puppe',2],['Hautton',3],['Mehr',1]].map(([n,v])=>({t:n,an:seite===v?1:0,tu:()=>{seite=v}}))},
     ...(seite===0?[
       {t:'',k:[{t:'Perspektive zurücksetzen',br:2,wichtig:1,tu:perspektive},{t:'Kleiner',tu:()=>groesse(1/1.12)},{t:'Größer',tu:()=>groesse(1.12)}]},
       {t:'Sprungweite',k:WEITEN.map(([n,v])=>({t:n,an:LL.weite===v?1:0,tu:()=>LL.waehlen(v)}))},
@@ -225,17 +258,18 @@ async function starten(messen,halter){
       wahl('Augenkontakt','augen',[['Aus',0],['Sanft',.6],['Stark',1]]),
       wahl('Ausschnitt','weit',[['Eng',0],['Mit Hals',1],['Hals weich',2]]),
       ...(O.halt==='marker'&&marker?[{t:'Marker',k:[{t:'Neu aufsetzen',tu:()=>{K.gleiten();K.rel=null;merke('versatz2',null)}},{t:'Kamera neu einmessen',tu:()=>{marker.recalibrate();K.gleiten();T.auf=false;tippT=0;tippAlt=''}}]}]:[])]
-    :seite===2?puppenseite():[{t:'Lautstärke',k:[{t:'Leiser',tu:()=>laut.aendern(-.1)},{t:laut.stumm?'Stumm':laut.prozent+' %',tu:()=>laut.setzen(1)},{t:'Lauter',tu:()=>laut.aendern(.1)}]},
+    :seite===2?puppenseite():seite===3?hautseite():[{t:'Lautstärke',k:[{t:'Leiser',tu:()=>laut.aendern(-.1)},{t:laut.stumm?'Stumm':laut.prozent+' %',tu:()=>laut.setzen(1)},{t:'Lauter',tu:()=>laut.aendern(.1)}]},
       wahl('Ton kommt','ton',[['Normal',0],['Vom Gesicht',1]]),
       {t:'Helligkeit',k:[{t:'Dunkler',tu:()=>{O.hell=klemm(O.hell-.08,.3,1.8);uebernehmen()}},{t:Math.round(O.hell*100)+' %',tu:()=>{O.hell=1;uebernehmen()}},{t:'Heller',tu:()=>{O.hell=klemm(O.hell+.08,.3,1.8);uebernehmen()}}]},
       feste('Licht','licht',[['Original',0],['Wie im Zimmer',1]],licht),
       wahl('Tiefe','relief',[['Flach',0],['Leicht',1],['Stark',2]]),
+      wahl('Stereo','stereo',[['Aus',0],['Automatisch',2],['Immer an',1]]),
       wahl('Ganz nah','nah',[['Wie gefilmt',0],['Angenehm',1]]),
       feste('Dinge davor','davor',[['Aus',0],['Verdecken',1]],v=>{O.davor=v;uebernehmen();if(v&&!tiefeAn){T.auf=false;sagen('Gilt ab dem nächsten Start: einmal beenden und wieder starten.',5000)}}),
       {t:'An / Aus',k:[schalter('Ruhig halten','ruhig'),schalter('Aufrichten','auf'),schalter('Haarrand säubern','sauber')]},
       ...(maske.live||paare().length>1?[{t:'',k:[...(maske.live?[{t:'Andere Person',tu:()=>maske.wechseln()}]:[]),...(paare().length>1?[{t:'Voriges Video',tu:()=>weiter(-1)},{t:'Nächstes Video',tu:()=>weiter(1)}]:[])]}]:[]),
       {t:'',k:[{t:'Alles zurücksetzen',tu:()=>{Object.assign(O,WERK,{halt:O.halt});ZL.stop();zuLangsam=false;merke('versatz2',null);laut.wert=1;laut.sichern();zurueck();uebernehmen()}}]}])];
-  const titelzeile=()=>`${uhr(video.currentTime)} von ${uhr(video.duration||0)}`+(maske.live?`   live: ${maske.rate.toFixed(0)} Masken/s, ${maske.ms.toFixed(0)} ms`:seite===2&&O.puppe?`   ${SZ.liste.length>1?'Szene von '+(NAMEN[SZ.jetzt?.n]||'?'):'nur ein Blickwinkel im Video'}`:O.augen&&!maske.x?'   (Augenkontakt braucht eine neue Maske)':O.halt==='marker'&&marker?`   ${{misst:'Marker einmessen '+Math.round(marker.progress*100)+' %',rechnet:'rechnet ...',sucht:'Marker suchen',bereit:marker.visible(performance.now())?'Marker gefunden':'Marker verdeckt'}[marker.phase]||''}`:'');
+  const titelzeile=()=>`${uhr(video.currentTime)} von ${uhr(video.duration||0)}`+(maske.live?`   live: ${maske.rate.toFixed(0)} Masken/s, ${maske.ms.toFixed(0)} ms`:seite===2&&O.puppe?`   ${SZ.liste.length>1?'Szene von '+(NAMEN[SZ.jetzt?.n]||'?'):'nur ein Blickwinkel im Video'}${verdeckt>.5&&/^(links|rechts)$/.test(O.halt)?'   Controller verdeckt':''}`:O.augen&&!maske.x?'   (Augenkontakt braucht eine neue Maske)':O.halt==='marker'&&marker?`   ${{misst:'Marker einmessen '+Math.round(marker.progress*100)+' %',rechnet:'rechnet ...',sucht:'Marker suchen',bereit:marker.visible(performance.now())?'Marker gefunden':'Marker verdeckt'}[marker.phase]||''}`:'');
   const ZL=new Zimmer;
   async function licht(v){O.licht=v;uebernehmen();if(!v){ZL.stop();return}if(ZL.an)return;try{await ZL.start();if(sitzung!==s||!O.licht)ZL.stop()}catch{O.licht=0;uebernehmen();T.auf=false;sagen('Dafür braucht die Seite die Kamera. Beende einmal und tippe auf der Seite unter „Weitere Werkzeuge“ auf „Kamera erlauben“.',8000)}}
   const menue=()=>{T.auf=!T.auf;bis=0;if(T.auf){const m=blickM||dreh(0,0),w=Math.atan2(m[8],m[10])-.6;T.m=lage(dreh(w,-.22),[auge[0]-Math.sin(w)*.85,auge[1]-.2,auge[2]-Math.cos(w)*.85])}};
@@ -252,14 +286,14 @@ async function starten(messen,halter){
   // ---- Hände und Controller
   const strahl=(fr,q)=>{const p=fr.getPose(q.targetRaySpace,raum);return p&&p.transform.matrix};
   const zuletzt=new Map,frueh=new Map;
-  const an=(e,fest)=>{const g={t:performance.now(),q:null,zug:!!fest,fest};g.gut=g.t-(frueh.get(e.inputSource)??-1e9)<30;
+  const an=(e,fest)=>{if(amKoerper(e.inputSource))return;const g={t:performance.now(),q:null,zug:!!fest,fest};g.gut=g.t-(frueh.get(e.inputSource)??-1e9)<30;
     if(!fest&&T.auf){const m=strahl(e.frame,e.inputSource),h=m&&T.treffer(m);if(h){g.tafel=true;const f=h.f;if(f?.leiste)g.zieht=f.leiste.druecken(f.teil,h.ort);else g.klick=f}}
     griff.set(e.inputSource,g)};
   s.onselectstart=e=>an(e,false);s.onsqueezestart=e=>an(e,true);
   const los=e=>{const g=griff.get(e.inputSource);griff.delete(e.inputSource);if(g)zuletzt.set(e.inputSource,g);for(const h of griff.values()){h.q=null;h.rel=null}
     if(!g)return;if(g.zieht){LL.loslassen();return}g.dauer=performance.now()-g.t;
     if(!g.zug||g.tafel){setTimeout(()=>{if(g.gut&&sitzung===s)druecken(g)},0);return} // erst wenn auch select kam: Hand verloren ist kein Druecken
-    if(g.zug){if(O.halt==='raum'){loesen();ankerWill=true}else if(O.halt==='marker'&&K.rel&&marker?.pose)merke('versatz2',K.rel);if(O.halt!=='blick')merke('wahl',O)}};
+    if(g.zug){if(O.halt==='raum'){loesen();ankerWill=true}else if(O.halt==='marker'&&K.rel&&marker?.pose)merke('versatz2',K.rel);else if(O.puppe&&K.rel&&/^(links|rechts)$/.test(O.halt))merke('griff/'+O.halt,K.rel);if(O.halt!=='blick')merke('wahl',O)}};
   const druecken=g=>{
     if(g.tafel){if(g.klick&&g.dauer<1500){try{g.klick.tu()}catch(x){sagen('Fehler: '+x.message)}}return}
     if(phase<9)return;
@@ -271,7 +305,7 @@ async function starten(messen,halter){
   function bedienen(fr,dt){
     zeiger=[];T.ueber='';LL.wegzeigen();
     for(const [q,g] of griff)if(g.zieht){if(!T.auf){LL.loslassen();g.zieht=false;continue}const m=strahl(fr,q),h=m&&T.treffer(m,true);if(h)LL.ziehen(h.ort)}
-    if(T.auf)for(const q of s.inputSources){const m=strahl(fr,q),h=m&&T.treffer(m);if(h){zeiger.push(h);if(h.f){T.ueber=h.f.id;h.f.leiste?.zeigen(h.f.teil,h.ort)}}}
+    if(T.auf)for(const q of s.inputSources){if(amKoerper(q))continue;const m=strahl(fr,q),h=m&&T.treffer(m);if(h){zeiger.push(h);if(h.f){T.ueber=h.f.id;h.f.leiste?.zeigen(h.f.teil,h.ort)}}}
     const da=[];for(const [q,g] of griff){if(g.tafel)continue;const m=strahl(fr,q);if(!m)continue;const h=q.gripSpace&&fr.getPose(q.gripSpace,raum),G=h?h.transform.matrix:m;da.push([g,Math.atan2(m[8],m[10]),Math.asin(klemm(-m[9],-1,1)),[G[12],G[13],G[14]],G])}
     const ding=O.halt!=='blick'&&!warte;
     if(da.length>1){const [a,b]=da,d=weg(a[3],b[3]),mi=[0,1,2].map(i=>(a[3][i]+b[3][i])/2);
@@ -282,7 +316,7 @@ async function starten(messen,halter){
       if(g.zug){
         if(ding&&K.welt){if(!g.rel)g.rel=mal(um(G),K.welt);else K.greifen(mal(G,g.rel))}
         else if(!ding){if(g.q){mitte+=winkel(w-g.q[0]);nick=klemm(nick+n-g.q[1],-1.4,1.4)}g.q=[w,n]}}}
-    let x=0,y=0,k=[false,false];for(const q of s.inputSources){const a=q.gamepad;if(!a)continue;if(Math.abs(a.axes[2]||0)>Math.abs(x))x=a.axes[2];if(Math.abs(a.axes[3]||0)>Math.abs(y))y=a.axes[3];for(const i of[0,1])k[i]=k[i]||!!(a.buttons[4+i]&&a.buttons[4+i].pressed)}
+    let x=0,y=0,k=[false,false];for(const q of s.inputSources){const a=q.gamepad;if(!a||amKoerper(q))continue;if(Math.abs(a.axes[2]||0)>Math.abs(x))x=a.axes[2];if(Math.abs(a.axes[3]||0)>Math.abs(y))y=a.axes[3];for(const i of[0,1])k[i]=k[i]||!!(a.buttons[4+i]&&a.buttons[4+i].pressed)}
     if(Math.abs(x)>.7&&!stick){stick=1;springen(Math.sign(x))}
     if(Math.abs(x)<.3)stick=0;
     if(Math.abs(y)>.4&&Math.abs(x)<.5){if(ding&&K.welt&&O.halt==='raum'){K.entfernen(auge,y*dt*1.2);loesen();K.frei();schiebt=true}else groesse(Math.exp(-y*dt*.9))}
@@ -301,7 +335,7 @@ async function starten(messen,halter){
     else if(phase===3&&alt>7000){mess[1]=auswerten(z0,zaehler());
       ergebnis=`${maske.live?`Live-Erkennung (${maske.weg==='GPU'?'Grafikchip':'Prozessor'}): ${maske.rate.toFixed(0)} Masken/s, ${maske.ms.toFixed(0)} ms je Bild${maske.einzeln?', nur ein Auge':''}\n`:''}${zeile('Original',mess[0])}\n${zeile('Im Raum',mess[1])}\n${navigator.userAgent.match(/Quest[^;)]*/)?.[0]||''}`;sagen(ergebnis+'\n\nDie Werte stehen nachher auch auf der Seite.',20000);schritt(9)}};
 
-  uebernehmen();tonAn();if(O.licht)licht(1);
+  uebernehmen();tonAn();if(O.licht)licht(1);if(amStart&&!messen){K.setzen(vorn());halt(amStart)}
   if(O.halt==='raum'&&!messen&&s.restorePersistentAnchor){const id=lies('platz',null);if(id)s.restorePersistentAnchor(id).then(a=>{if(anker||O.halt!=='raum'){return}anker=a;ankerWill=false;K.rel=[...lage(dreh(0,0),[0,0,0])]}).catch(()=>{ankerWill=true});else ankerWill=true}else if(O.halt==='raum')ankerWill=true;
   const bild=(zeit,fr)=>{
     if(s!==sitzung)return;s.requestAnimationFrame(bild);
@@ -318,15 +352,18 @@ async function starten(messen,halter){
     if(O.halt==='raum'){
       if(anker){const p=fr.getPose(anker.anchorSpace,raum);if(p)K.traeger(p.transform.matrix)}
       else if(ankerWill&&K.welt&&!griff.size&&fr.createAnchor){ankerWill=false;const w=K.welt;fr.createAnchor(new XRRigidTransform({x:w[12],y:w[13],z:w[14]},quat(w)),raum).then(a=>{if(O.halt!=='raum'||griff.size||ankerWill){a.delete?.();if(!griff.size)ankerWill=true;return}anker=a;K.frei();if(a.requestPersistentHandle){const alt=lies('platz',null);a.requestPersistentHandle().then(id=>{merke('platz',id);if(alt&&alt!==id)s.deletePersistentAnchor?.(alt).catch(()=>{})}).catch(()=>{})}}).catch(()=>{})}}
-    else if(O.halt!=='blick'){K.auge=auge;const t=traeger(fr);if(t){K.traeger(t,dt);if(K.welt)warte=false}}
+    else if(O.halt!=='blick'){K.auge=auge;dtBild=dt;const t=traeger(fr);if(t){K.traeger(t,dt);if(K.welt)warte=false}}
     if(O.halt==='marker'&&marker&&!messen&&now-tippT>400){tippT=now;const t=marker.hinweis(now);if(t!==tippAlt){if(t){const neu=t.split('\n')[1]!==tippAlt.split('\n')[1]||bis<now,h=hinweis;sagen(t,1e9);if(!neu)hinweis=h}else if(tippAlt){if(marker.pose&&marker.visible(now))sagen('Marker gefunden.',1200);else bis=0}tippAlt=t}}
     bedienen(fr,dt);
     SZ.lade(maske.live?null:maske,video.duration||1e9);SZ.lang=K.s?.nl;z.hell=ZL.schritt(dt).map(v=>v*O.hell);
     const D=O.halt==='blick'||warte?null:K.bild(z,maske,zeitBild,auge,dt);
     const s2=SZ.schritt(video,zeitBild,O.puppe&&D?K.blick:null,dt,O.puppe&&O.szene&&phase>8,O.puppe&&!O.rueck);z.sicht2=O.puppe&&D?s2:1;
-    z.fern=O.halt==='blick'||warte?K.original(z,maske,zeitBild,dt):null;
-    z.schatten=O.puppe?.38:0;
+    z.fern=O.halt==='blick'||warte?K.original(z,maske,zeitBild,dt):null;z.mono=(O.halt==='blick'||warte)&&K.eins;
+    z.schatten=O.puppe?.38:0;z.luft=O.puppe?.07:0;
+    // Hautton: Farbe im Video ab und zu nachmessen, sonst nur anwenden
+    if((O.hautton||O.hautregler)&&!maske.live){if(HT.farbe===null||HT.von!==videoName||now-HT.t>4000&&!video.paused){HT.t=now;HT.messen(z,maske,zeitBild,videoName)}z.hautfarbe=HT.von===videoName?HT.farbe:null;z.haut=HT.faktor(O)}else z.haut=null;
     z.hals=O.weit===2&&K.s?[0,1].map(a=>[K.s.mi[0]+(a?1:-1)*K.s.de[0],K.s.mi[1]+(a?1:-1)*K.s.de[1],K.s.h[1],K.s.rl]):null;
+    z.oval=K.s?[0,1].map(a=>[K.s.mi[0]+(a?1:-1)*K.s.de[0],K.s.mi[1]+(a?1:-1)*K.s.de[1],K.s.h[0]*1.06,K.s.h[1]*1.08,K.s.rl]):null;
     z.gesicht=K.augen(maske,zeitBild,D,dt);
     if(now-gespeichert>5000){gespeichert=now;merke(merk(),video.currentTime)}
     if(ton&&O.ton){const L=ton.a.listener,f=richtung(blickM,[0,0,-1]),u=richtung(blickM,[0,1,0]);
@@ -344,5 +381,5 @@ async function starten(messen,halter){
       if(zeigen&&hinweis)z.flaeche(v.projectionMatrix,mal(b,hinweis),[0,0,1.1,.5],z.text);
       if(T.auf){const m=mal(b,T.m);z.flaeche(v.projectionMatrix,m,[0,0,T.b,T.h],z.menue);for(const q of zeiger)z.flaeche(v.projectionMatrix,m,[q.x,q.y,.016,.016],null)}}};
   s.requestAnimationFrame(bild);
-  if(window.pruef)Object.assign(window.pruef,{O,K,T,marker:()=>marker,ZL,SZ,puppe,stelle,ruecke,drehe,perspektive,licht,halt,menue,tonwert:()=>ton&&{zustand:ton.a.state,verzug:+ton.v.delayTime.value.toFixed(3),gerade:ton.gerade.gain.value,ort:ton.ort.gain.value},lage:()=>({mitte,nick,zoom:[...z.zoom],...O,tafel:performance.now()<bis,menue:T.auf,text,anker:!!anker,ort:K.welt?[...K.welt.slice(12,15)]:null,fehler:gl.getError()})})}
+  if(window.pruef)Object.assign(window.pruef,{O,K,T,marker:()=>marker,ZL,SZ,HT,abnehmen,vorlage,speichern:()=>{speichert=true},puppe,stelle,ruecke,drehe,perspektive,licht,halt,menue,tonwert:()=>ton&&{zustand:ton.a.state,verzug:+ton.v.delayTime.value.toFixed(3),gerade:ton.gerade.gain.value,ort:ton.ort.gain.value},lage:()=>({mitte,nick,zoom:[...z.zoom],...O,tafel:performance.now()<bis,menue:T.auf,text,anker:!!anker,ort:K.welt?[...K.welt.slice(12,15)]:null,fehler:gl.getError()})})}
 window.pruef={video,LL,laut,get sitzung(){return sitzung},get verzug(){return verzug},get z(){return z},get maske(){return maske},holen,setArt:a=>{art=a},get stat(){return{rueck,holzahl,holzeit,versetzt,echtGeht}},get zeit(){return zeitBild}};
