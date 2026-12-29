@@ -7,7 +7,7 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {Panel,PEACH,RED} from './panel.js';
 import {Marker} from './marker.js';
 import {merken,holen,plan,oeffnen} from './tresor.js';
-import {Sprechen} from './sprechen.js';
+import {Sprechen,WAHL} from './sprechen.js';
 import {Leben,Handmaske,GELENKE,SPITZEN} from './leben.js';
 import {Uebergang,BREITEN} from './uebergang.js';
 
@@ -44,7 +44,7 @@ async function laden(file,remember=true,bleib=false){
     if(/\.(fbx|obj|usdz|stl|blend|zip)$/i.test(file.name||''))throw new Error('Das ist keine GLB-Datei. Die App braucht eine Datei mit der Endung .glb.');
     const buf=await file.arrayBuffer(),magic=new Uint8Array(buf,0,4);
     if(String.fromCharCode(...magic)!=='glTF'&&!/\.gltf$/i.test(file.name||''))throw new Error('Das ist keine GLB-Datei. Die App braucht eine Datei mit der Endung .glb.');
-    if(!renderer.extensions.has('WEBGL_compressed_texture_astc')&&new TextDecoder().decode(new Uint8Array(buf,0,Math.min(buf.byteLength,200000))).includes('image/ktx2'))throw new Error('Diese Fassung ist nur für die Quest gemacht. Nimm auf diesem Gerät die normale GLB-Datei.');
+    if(!renderer.extensions.has('WEBGL_compressed_texture_astc')&&new TextDecoder().decode(new Uint8Array(buf,0,Math.min(buf.byteLength,200000))).includes('image/ktx2'))throw new Error('Dieses Gerät kann die Datei nicht anzeigen. Sie läuft auf Quest, iPad und Macs mit Apple-Chip.');
     const g=await loader.parseAsync(buf,'');await zeigen(g.scene,bleib);loaded=file.name||'Objekt';
     $('name').textContent=loaded.replace(/\.(glb|gltf)$/i,'').replace(/_/g,' ');
     if(remember){const o=liste.findIndex(n=>kurz(n)===kurz(loaded));if(o>=0&&liste[o]!==loaded){merken('m:'+liste[o],null);liste.splice(o,1)}if(!liste.includes(loaded))liste.push(loaded);await merken('m:'+loaded,{name:loaded,blob:new Blob([buf])});await merken('liste',liste);await merken('datei',null)}
@@ -177,6 +177,7 @@ const act={
   blick:()=>{leben.blickAn=!leben.blickAn;store('blick',leben.blickAn);mund.wach=leben.kannBlick&&leben.blickAn},fuehlen:()=>{leben.fuehlAn=!leben.fuehlAn;store('fuehlen',leben.fuehlAn)},
   uebAus:()=>uebSetzen({an:false}),uebAn:()=>uebSetzen({an:true}),uebBreit:()=>uebSetzen({breite:(ueb.z.breite+1)%BREITEN.length}),dunkler:()=>uebSetzen({hell:Math.max(-8,ueb.z.hell-1)}),heller:()=>uebSetzen({hell:Math.min(8,ueb.z.hell+1)}),kuehler:()=>uebSetzen({warm:Math.max(-8,ueb.z.warm-1)}),waermer:()=>uebSetzen({warm:Math.min(8,ueb.z.warm+1)}),
   zu:()=>{panelOpen=false;placePuck(true)},auf:()=>{panelOpen=true;placePanel()},ende:()=>session?.end()};
+for(const[k]of WAHL)act['wahl_'+k]=()=>{mund.wahl=k;store('ausdruck',k);knoepfe()};
 function view(){
   const now=performance.now(),h=now<hintTill?hint:'';
   if(mode==='marker'&&(marker.phase==='misst'||marker.phase==='rechnet')){
@@ -190,6 +191,7 @@ function view(){
     {head:'Größe'},{items:[b('kleiner','–',{size:64,w:.6}),b('x',pct+' %',{plain:true,size:50}),b('groesser','+',{size:60,w:.6}),b('original','Normal',{w:1.1})]},{h:20,items:[]},{items:[b('holen','Zu mir holen'),b('gerade','Gerade stellen')]}];
   const uz=ueb.z,vz=n=>n>0?'+'+n:n<0?'–'+-n:'0';rows.push({head:!uz.an?'Übergang nach unten':ueb.auto?'Übergang: Farbe kommt von der Kamera':`Übergang: Helligkeit ${vz(uz.hell)}, Wärme ${vz(uz.warm)}`},{items:[b('uebAus','Aus',{on:!uz.an,w:.7}),b('uebAn','Weich',{on:uz.an}),...(uz.an?[b('uebBreit',`Breite ${(BREITEN[uz.breite]*100).toFixed(1).replace('.',',')} cm`,{size:36,w:1.3})]:[])]});
   if(uz.an)rows.push({items:[b('dunkler','Dunkler',{size:36}),b('heller','Heller',{size:36}),b('kuehler','Kühler',{size:36}),b('waermer','Wärmer',{size:36})]});
+  if(mund.kann){const w=WAHL.map(([k,n])=>b('wahl_'+k,n,{on:mund.wahl===k,size:36}));rows.push({head:'Ausdruck'},{items:w.slice(0,3)},{items:w.slice(3)})}
   if(mode==='marker')rows.push({items:[b('neuplatz','Über den Marker',{size:38}),b('messen','Neu einmessen',{size:38})]});
   const spielt=mund.modus==='datei'||mund.modus==='film';
   if(mund.kann)rows.splice(3,0,{head:mund.modus==='mikro'||mund.modus==='tab'?({nichts:'Sprechen: hört nichts, mach es lauter',Sprache:'Sprechen: hört Sprache','Geräusche':'Sprechen: hört nur Geräusche'})[mund.hoert()]:'Sprechen'},{items:[b('stumm','Aus',{on:mund.modus==='aus',w:.7}),mund.modus==='tab'?b('tab','Anderer Tab',{on:true,w:1.1,size:38}):b('mikro','Mikrofon',{on:mund.modus==='mikro',w:1.1}),b('datei',spielt?'Stoppen':film.src?'Video':'Aufnahme',{on:spielt,w:1.1})]});
@@ -325,7 +327,7 @@ let pause=false;addEventListener('visibilitychange',async()=>{if(session)return;
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();if(e.dataTransfer.files.length)ladenAlle(e.dataTransfer.files)});
 
 // ---------- Start
-let P=null;leben.blickAn=read('blick')??true;leben.fuehlAn=read('fuehlen')??true;ueb.setzen(read('uebergang')||{});
+let P=null;mund.wahl=WAHL.some(([k])=>k===read('ausdruck'))?read('ausdruck'):'auto';leben.blickAn=read('blick')??true;leben.fuehlAn=read('fuehlen')??true;ueb.setzen(read('uebergang')||{});
 async function entsperren(code){
   $('auf').disabled=true;say('Modell wird geladen …');
   try{if(!renderer.extensions.has('WEBGL_compressed_texture_astc'))throw new Error('Das mitgelieferte Modell läuft nur auf der Quest und auf neueren Macs. Wähle hier stattdessen deine GLB-Datei aus.');const f=await oeffnen(P,code,x=>say(`Modell wird geladen … ${Math.round(x*100)} %`));store('code',code);await laden(f);}

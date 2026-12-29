@@ -22,7 +22,7 @@ if(fern<.004)return c;
 // Schärfe: feinere Texturstufe plus Kontrast gegen die nächste grobe
 vec3 fe=textureGrad(map,uv,gx*.9,gy*.9).rgb,gr=textureGrad(map,uv,gx*4.6,gy*4.6).rgb;c=mix(c,max(fe+clamp((fe-gr)*.16,-fe*.12,fe*.12),0.),fern);
 vec3 dm=(vFest-uMund)*vec3(.8,1.3,.6);float rot=(c.r-c.g)/max(c.r,.001),lip=uFlach*fern*(1.-smoothstep(.018,.026,length(dm)))*smoothstep(.50,.66,rot);
-if(lip>.01){vec3 nl=normalize(vNor),Ll=normalize(uHoch*.55+uVorn*.8+cross(uHoch,uVorn)*.12),Hl=normalize(Ll+zK/ab);c+=lip*vec3(1.,.96,.93)*pow(max(dot(nl,Hl),0.),46.)*.10*(.4+1.6*dot(c,vec3(.33)));}
+if(lip>.01){vec3 nl=normalize(vNor),Ll=normalize(uHoch*.55+uVorn*.8+cross(uHoch,uVorn)*.12),Hl=normalize(Ll+zK/ab);vec2 lu=vec2(vFest.x*210.,vFest.y*46.);float f1=texture2D(uPoren,lu*.42).z-.502,f2=texture2D(uPoren,lu*1.1+.3).z-.502;vec3 ql=normalize(cross(uHoch,nl));nl=normalize(nl+ql*(f1*.9+f2*.45)+uHoch*f2*.25);float nh=max(dot(nl,Hl),0.),hl=.35+1.3*dot(c,vec3(.33));c*=1.+lip*(f1*.22+f2*.10);c+=lip*hl*vec3(1.,.93,.91)*(pow(nh,120.)*.42+pow(nh,26.)*.13+pow(nh,6.)*.030);}
 float nah=uFein*(1.-smoothstep(.22,.50,ab)),he=dot(c,vec3(.2126,.7152,.0722));nah*=smoothstep(.025,.16,he)*(1.-.8*smoothstep(.64,.80,(c.r-c.g)/max(c.r,.001)));if(nah<.004)return c;
 // Nase und innere Wangen haben größere, tiefere Poren als Stirn und Hals
 vec3 dn=(vFest-uNase)*vec3(1.,1.25,.6);float gross=uFlach*exp(-dot(dn,dn)/.0022);
