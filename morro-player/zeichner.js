@@ -27,10 +27,10 @@ float spalt(vec2 v,vec4 g,mat2 m){vec2 e=m*(v-g.xy)/(g.z*vec2(1.02,max(.2,g.w*1.
 vec3 schau(vec2 v){vec3 c=farbe(v);mat2 m=mat2(cos(roll),-sin(roll),sin(roll),cos(roll));
 for(int i=0;i<2;i++){float R0=blick[i].z;if(R0<=0.)continue;vec4 g=aug[i];float o=spalt(v,g,m);if(o<=0.)continue;
 vec2 S=blick[i].xy,I=iris[i],p=v-S,q=v-I;float da=length(q)/R0;
-vec2 ax=vec2(cos(roll),sin(roll));vec4 W=vec4(0);for(int k=0;k<6;k++){float h=(k<3?-1.:1.)*(1.4+.3*float(k%3));vec2 w=I+ax*h*R0;float b=spalt(w,g,m);vec3 f=farbe(w);W+=vec4(f,1.)*(b*b*pow(dot(f,vec3(.33)),2.)+1e-5);}vec2 e=m*(v-g.xy)/(g.z*vec2(1.02,max(.2,g.w*1.02)));vec3 weiss=W.rgb/W.a*mix(.84,1.,o)*mix(.70,1.02,smoothstep(-.95,-.1,e.y));float l=smoothstep(.02,.22,length(S)/R0);vec3 n=mix(c,weiss,(1.-smoothstep(1.1,1.4,da))*l);
-vec2 k=m*(p-I);k.y=-k.y;vec2 spiegel=I+k*m;float unter=1.-smoothstep(.15,.7,spalt(p,g,m));
+vec2 ax=vec2(cos(roll),sin(roll));vec4 W=vec4(0);for(int k=0;k<6;k++){float h=(k<3?-1.:1.)*(1.4+.3*float(k%3));vec2 w=I+ax*h*R0;float b=spalt(w,g,m);vec3 f=farbe(w);W+=vec4(f,1.)*(b*b*pow(dot(f,vec3(.33)),3.)+1e-6);}vec2 e=m*(v-g.xy)/(g.z*vec2(1.02,max(.2,g.w*1.02)));vec3 weiss=W.rgb/W.a*mix(.84,1.,o)*mix(.70,1.02,smoothstep(-.95,-.1,e.y));float l=smoothstep(.02,.22,length(S)/R0);vec3 n=mix(c,weiss,(1.-smoothstep(1.1,1.4,da))*l);
+vec2 k=m*(p-I);k.y=-k.y;vec2 spiegel=I+k*m;float unter=1.-smoothstep(.4,1.,spalt(p,g,m));
 vec3 is=mix(farbe(p),farbe(spiegel),unter*spalt(spiegel,g,m));n=mix(n,is,1.-smoothstep(.88,1.06,length(p-I)/R0));
-c=mix(c,n,o);}return c;}
+c=mix(c,n,smoothstep(.25,1.,o));}return c;}
 const vec2 R[8]=vec2[8](vec2(1,0),vec2(.707,.707),vec2(0,1),vec2(-.707,.707),vec2(-1,0),vec2(-.707,-.707),vec2(0,-1),vec2(.707,-.707));
 void main(){if(any(lessThan(u,vec2(0)))||any(greaterThan(u,vec2(1))))discard;
 float a=am(u);if(a<.004)discard;vec3 c=schau(u);
