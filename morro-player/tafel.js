@@ -1,11 +1,11 @@
 import {um,punkt,richtung} from './mathe.js';
 // Bedientafel im Raum: wird nur neu gezeichnet, wenn sich etwas aendert
-const W=1200,H=1130,Z=88,R=22;
+const W=1200,H=1306,Z=88,R=22;
 export class Tafel{
   constructor(){this.c=new OffscreenCanvas(W,H);this.auf=false;this.m=null;this.b=.62;this.h=this.b*H/W;this.felder=[];this.bild='';this.neu=true;this.punkt=null}
   zeichne(reihen,titel){
     const s=JSON.stringify([reihen.map(r=>[r.t,r.k.map(k=>[k.t,k.an])]),titel,this.ueber]);if(s===this.bild)return false;this.bild=s;
-    const x=this.c.getContext('2d');x.clearRect(0,0,W,H);x.fillStyle='rgba(20,23,26,.94)';x.beginPath();x.roundRect(0,0,W,H,40);x.fill();
+    const x=this.c.getContext('2d');x.clearRect(0,0,W,H);x.fillStyle='rgba(20,23,26,.94)';x.beginPath();x.roundRect(0,0,W,110+reihen.length*Z,40);x.fill();
     x.textBaseline='middle';x.textAlign='left';x.font='600 36px system-ui,sans-serif';x.fillStyle='#eceff1';x.fillText(titel,44,52);this.felder=[];let y=96;
     for(const r of reihen){let l=44;if(r.t){x.font='32px system-ui,sans-serif';x.textAlign='left';x.fillStyle='#aab4bb';x.fillText(r.t,44,y+Z/2);l=330}
       const b=(W-44-l-14*(r.k.length-1))/r.k.length;
