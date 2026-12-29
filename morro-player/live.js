@@ -2,9 +2,9 @@
 import {klemm} from './mathe.js';
 const N=256;
 export class Live{
-  constructor(){this.live=true;this.m=N;this.x=22;this.dauer=0;this.bild=1/60;this.liste=[];this.nr=0;this.kasten=[null,null];this.frei=false;this.weg='';this.ms=0;this.rate=0;this.ring=[];this.punkte=false;this.verloren=0;this.sucht=[false,false];this.einzeln=false;this.zuletzt=-1;this.klein=[0,1].map(()=>new OffscreenCanvas(N,N).getContext('2d',{alpha:false}));
+  constructor(){this.live=true;this.m=N;this.x=22;this.dauer=0;this.bild=1/60;this.liste=[];this.nr=0;this.kasten=[null,null];this.frei=false;this.weg='';this.ms=0;this.rate=0;this.ring=[];this.punkte=false;this.verloren=0;this.pannen=0;this.sucht=[false,false];this.einzeln=false;this.zuletzt=-1;this.klein=[0,1].map(()=>new OffscreenCanvas(N,N).getContext('2d',{alpha:false}));
     this.w=new Worker(new URL('./erkenner.js',import.meta.url),{type:'module'});
-    this.fertig=new Promise((ja,nein)=>{this.w.onmessage=e=>{const d=e.data;if(d.art==='bereit'){this.weg=d.weg;this.frei=true;ja(this)}else if(d.art==='fehler'){this.text=d.text;if(d.wo==='start')nein(new Error(d.text));else{this.frei=true;this.sucht=[false,false]}}else if(d.art==='suche')this.gefunden(d);else this.maske(d)};this.w.onerror=e=>nein(new Error(e.message||'Erkennung startet nicht'))});
+    this.fertig=new Promise((ja,nein)=>{this.w.onmessage=e=>{const d=e.data;if(d.art==='bereit'){this.weg=d.weg;this.frei=true;ja(this)}else if(d.art==='fehler'){this.text=d.text;if(d.wo==='start')nein(new Error(d.text));else{this.frei=true;this.sucht=[false,false];if(++this.pannen>5){this.pannen=0;this.frei=false;this.w.postMessage({art:'start',nur:this.weg})}}}else if(d.art==='suche')this.gefunden(d);else this.maske(d)};this.w.onerror=e=>nein(new Error(e.message||'Erkennung startet nicht'))});
     this.w.postMessage({art:'start',nur:new URLSearchParams(location.search).get('weg')})}
   // naechste Person suchen, die aktuelle dabei auslassen
   wechseln(){if(!this.kasten[0])return;this.nicht=[...this.kasten[0]];this.kasten=[null,null];this.leeren();this.suchzeit=0}
@@ -27,11 +27,11 @@ export class Live{
     if(!this.einzeln&&this.liste.length>20&&this.ms>95&&!d.g)this.einzeln=true;
     const e=[0,1].map(a=>{const q=d.aus[a]||d.aus[0],k=o.k[a];let x=null;if(d.g){x=Float32Array.from(d.g);for(const i of[1,8,12,15,19])x[i]=k[0]+x[i]*k[2];for(const i of[2,9,13,16,20])x[i]=k[1]+x[i]*k[3];for(const i of[3,10,14,17,21])x[i]*=k[2];x[4]*=k[3];
         if(a&&d.aus[1]){const v=(d.aus[1].f[0]-d.aus[0].f[0])*k[2],w=(d.aus[1].f[1]-d.aus[0].f[1])*k[3];for(const i of[1,8,12,15,19])x[i]+=v;for(const i of[2,9,13,16,20])x[i]+=w}}
-      else{x=new Float32Array(22);x[0]=1;x[1]=k[0]+q.f[0]*k[2];x[2]=k[1]+q.f[1]*k[3];x[3]=q.f[2]*k[2]*.98;x[4]=q.f[3]*k[3]*1.05;x[10]=x[17]=.01}
+      else{x=new Float32Array(22);x[0]=q.hinten?0:1;x[1]=k[0]+q.f[0]*k[2];x[2]=k[1]+q.f[1]*k[3];x[3]=q.f[2]*k[2]*.98;x[4]=q.f[3]*k[3]*1.05;x[10]=x[17]=.01}
       return{k,r:q.r,x}});
     // Ausschnitt weich nachfuehren, bei langen Haaren groesser werden
     for(const a of[0,1]){const q=d.aus[a]||(this.einzeln?d.aus[0]:null);if(!q)continue;const k=o.k[a],K=this.kasten[a];if(!K)continue;const r=q.rand;let s=q.f[3]*k[3]*4.4;if(r[0]+r[1]+r[2]+r[3]>8)this.weite=Math.min(1.5,(this.weite||1)*1.03);else this.weite=Math.max(1,(this.weite||1)*.999);s*=this.weite;
-      const zx=k[0]+q.f[0]*k[2]+(r[1]>8&&!r[0]?.04:r[0]>8&&!r[1]?-.04:0)*k[2],zy=k[1]+q.f[1]*k[3]+s*.05,f=Math.hypot(zx-K[0],zy-K[1])>.08*K[2]?.6:.25;K[0]+=(zx-K[0])*f;K[1]+=(zy-K[1])*f;K[2]+=(klemm(s,.04,1)-K[2])*.1}
+      const zx=k[0]+q.f[0]*k[2]+(r[1]>8&&!r[0]?.04:r[0]>8&&!r[1]?-.04:0)*k[2],zy=k[1]+q.f[1]*k[3]+s*.05,f=Math.hypot(zx-K[0],zy-K[1])>.08*K[2]?.6:.25;K[0]+=(zx-K[0])*f;K[1]+=(zy-K[1])*f;if(!q.hinten)K[2]+=(klemm(s,.04,1)-K[2])*.1}
     if(this.liste.length&&this.liste[this.liste.length-1].t>o.t)return;
     this.zahl=(this.zahl||0)+1;this.liste.push({n:this.zahl,t:o.t,e});if(this.liste.length>12)this.liste.shift()}
   // ---- wie Maske
