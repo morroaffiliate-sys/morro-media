@@ -7,17 +7,21 @@ vec3 punkt(vec2 g){vec2 e=(g-.5)*vec2(1.,-1.);if(form.x<.5){float l=e.x*form.y,b
 if(form.x<1.5){float r=length(e),w=r*form.y;return vec3(e/max(r,1e-5)*sin(w),-cos(w));}return normalize(vec3(e*2.*tan(form.y*.5),-1.));}
 vec3 strahl(vec2 w){return vec3(sin(w.x)*cos(w.y),sin(w.y),-cos(w.x)*cos(w.y));}
 vec2 winkel(vec3 v){return vec2(atan(v.x,-v.z),asin(clamp(v.y/length(v),-1.,1.)));}
-// Punkt der Gesichtsform zu einer Stelle im Bild, und wo das Auge der Kamera ihn gesehen hat
-vec3 flaeche(vec2 w){w=clamp(w,-1.2,1.2);vec3 s=strahl(w);
+// Umkehrung: Bildpunkt zu einer Blickrichtung
+vec2 stelle(vec3 v){v=normalize(v);vec2 e;if(form.x<.5)e=vec2(atan(v.x,-v.z),asin(clamp(v.y,-1.,1.)))/form.y;else if(form.x<1.5){float r=length(v.xy);e=v.xy/max(r,1e-5)*acos(clamp(-v.z,-1.,1.))/form.y;}else e=v.xy/max(-v.z,.05)/(2.*tan(form.y*.5));return e*vec2(1.,-1.)+.5;}
+// Eigene Blickrichtung fuer eine Stelle im Bild: Mitte geradeaus, oben im Bild ist oben. So bleibt ein Gesicht auch weit unten oder seitlich unverzerrt
+mat3 rahmen(vec2 g){vec3 z=-punkt(g),y=punkt(g-vec2(0.,.002))-punkt(g+vec2(0.,.002));y=normalize(y-z*dot(y,z));return mat3(cross(y,z),y,z);}
+// Punkt der Gesichtsform zu einer Richtung, und wo das Auge der Kamera ihn gesehen hat
+vec3 flaeche(vec3 s){float t=length(s.xy);if(-s.z<.36){s=vec3(s.xy/max(t,1e-4)*.933,-.36);}
 // Gesichtsform: vorn gewoelbt, Nase etwas weiter vorn, Haare aussen weiter hinten
 vec2 x=mat2(cos(kipp),sin(kipp),-sin(kipp),cos(kipp))*(s.xy/-s.z*D);float r=1.-min(1.,dot(x/(masse*vec2(1.18,1.25)),x/(masse*vec2(1.18,1.25))));vec2 n=(x-nase*masse.x)/(masse*vec2(.24,.3));
 float z=relief*masse.x*(1.15*(pow(r,.6)-.62)+.26*exp(-dot(n,n)));return s/-s.z*(D-z);}
-vec2 gesehen(vec3 a){vec3 k=vec3(seite*.032,0.,0.);return winkel(a-k)-winkel(vec3(0.,0.,-D)-k);}
+vec3 gesehen(vec3 a){vec3 k=vec3(seite*.032,0.,0.);return strahl(winkel(a-k)-winkel(vec3(0.,0.,-D)-k));}
 void main(){fern=0.;u=q.xy+p*q.zw;
-if(ding<.5){vec2 g=zoom.xy+(u-fern2-zoom.xy)*zoom.z;gl_Position=P*V*vec4(punkt(g)*20.,1.);}
-else{float cb=form.x<.5?max(.2,cos((.5-mitte.y)*form.y)):1.;vec2 je=vec2(form.y*cb,-form.y),o=u-mitte;vec3 a=flaeche(o*je);u=mitte+gesehen(a)/je;
+if(ding<.5){vec3 r=punkt(u-fern2);if(abs(zoom.z-1.)>1e-3){mat3 B=rahmen(zoom.xy);vec3 l=r*B;float t=length(l.xy),w=min(3.,atan(t,-l.z)*zoom.z);r=B*vec3(l.xy/max(t,1e-5)*sin(w),-cos(w));}gl_Position=P*V*vec4(r*20.,1.);}
+else{mat3 B=rahmen(mitte);vec2 o=u-mitte;vec3 a=flaeche(punkt(u)*B);u=stelle(B*gesehen(a));
 // Beide Augen des Gesichts muessen fuer linkes und rechtes Bild auf derselben Stelle liegen, sonst sieht man sie doppelt
-if(eins>0.){vec2 c0=paar[0].zw-gesehen(flaeche(paar[0].xy*je))/je,c1=paar[1].zw-gesehen(flaeche(paar[1].xy*je))/je,m=(c0+c1)*.5,e=paar[0].xy-paar[1].xy;float b=.245*dot(e,e);
+if(eins>0.){vec2 c0=mitte+paar[0].zw-stelle(B*gesehen(flaeche(punkt(mitte+paar[0].xy)*B))),c1=mitte+paar[1].zw-stelle(B*gesehen(flaeche(punkt(mitte+paar[1].xy)*B))),m=(c0+c1)*.5,e=paar[0].xy-paar[1].xy;float b=.245*dot(e,e);
 u+=eins*(m+(c0-m)*exp(-dot(o-paar[0].xy,o-paar[0].xy)/b)+(c1-m)*exp(-dot(o-paar[1].xy,o-paar[1].xy)/b));}
 vec4 e=V*M*vec4(a+vec3(0.,0.,D),1.);fern=-e.z;gl_Position=P*e;}
 gl_Position.z=0.;}`;
@@ -31,12 +35,14 @@ float am(vec2 v){return smoothstep(.06,.94,mix(ms(k0,lage.x,v),ms(k1,lage.y,v),m
 vec3 farbe(vec2 v){return texture(bild,(v-t.xy)/t.zw).rgb;}
 // Die Iris wandert als runde Scheibe, die freie Stelle bekommt Augenweiss, die Lider bleiben stehen
 float spalt(vec2 v,vec4 g,mat2 m){vec2 e=m*(v-g.xy)/(g.z*vec2(1.02,max(.2,g.w*1.02)));return 1.-smoothstep(.62,1.05,dot(e,e));}
-vec3 schau(vec2 v){vec3 c=farbe(v);mat2 m=mat2(cos(roll),-sin(roll),sin(roll),cos(roll));
+// quer: am Rand der Kugel ist das Bild waagerecht gestreckt, hier wird gleichmaessig gerechnet
+uniform float quer;vec3 fk(vec2 v){return farbe(vec2(v.x/quer,v.y));}
+vec3 schau(vec2 v){vec3 c=farbe(v);v.x*=quer;mat2 m=mat2(cos(roll),-sin(roll),sin(roll),cos(roll));
 for(int i=0;i<2;i++){float R0=blick[i].z;if(R0<=0.)continue;vec4 g=aug[i];float o=spalt(v,g,m);if(o<=0.)continue;
 vec2 S=blick[i].xy,I=iris[i],p=v-S,q=v-I;float da=length(q)/R0;
-vec2 ax=vec2(cos(roll),sin(roll));vec4 W=vec4(0);for(int k=0;k<6;k++){float h=(k<3?-1.:1.)*(1.4+.3*float(k%3));vec2 w=I+ax*h*R0;float b=spalt(w,g,m);vec3 f=farbe(w);W+=vec4(f,1.)*(b*b*pow(dot(f,vec3(.33)),3.)+1e-6);}vec2 e=m*(v-g.xy)/(g.z*vec2(1.02,max(.2,g.w*1.02)));vec3 weiss=W.rgb/W.a*mix(.84,1.,o)*mix(.70,1.02,smoothstep(-.95,-.1,e.y));float l=smoothstep(.02,.22,length(S)/R0);vec3 n=mix(c,weiss,(1.-smoothstep(1.1,1.4,da))*l);
+vec2 ax=vec2(cos(roll),sin(roll));vec4 W=vec4(0);for(int k=0;k<6;k++){float h=(k<3?-1.:1.)*(1.4+.3*float(k%3));vec2 w=I+ax*h*R0;float b=spalt(w,g,m);vec3 f=fk(w);W+=vec4(f,1.)*(b*b*pow(dot(f,vec3(.33)),3.)+1e-6);}vec2 e=m*(v-g.xy)/(g.z*vec2(1.02,max(.2,g.w*1.02)));vec3 weiss=W.rgb/W.a*mix(.84,1.,o)*mix(.70,1.02,smoothstep(-.95,-.1,e.y));float l=smoothstep(.02,.22,length(S)/R0);vec3 n=mix(c,weiss,(1.-smoothstep(1.1,1.4,da))*l);
 vec2 k=m*(p-I);k.y=-k.y;vec2 spiegel=I+k*m;float unter=1.-smoothstep(.4,1.,spalt(p,g,m));
-vec3 is=mix(farbe(p),farbe(spiegel),unter*spalt(spiegel,g,m));n=mix(n,is,1.-smoothstep(.88,1.06,length(p-I)/R0));
+vec3 is=mix(fk(p),fk(spiegel),unter*spalt(spiegel,g,m));n=mix(n,is,1.-smoothstep(.88,1.06,length(p-I)/R0));
 c=mix(c,n,smoothstep(.25,1.,o));}return c;}
 const vec2 R[8]=vec2[8](vec2(1,0),vec2(.707,.707),vec2(0,1),vec2(-.707,.707),vec2(-1,0),vec2(-.707,-.707),vec2(0,-1),vec2(.707,-.707));
 void main(){if(any(lessThan(u,vec2(0)))||any(greaterThan(u,vec2(1))))discard;
@@ -112,7 +118,7 @@ export class Zeichner{
     const b=(ding?ding.mono:this.mono)?0:a,gl=this.gl,d=this.jetzt&&this.jetzt[b];if(!d)return;const k=huelle(d.k0,d.k1);if(!k)return;
     const {p,u}=this.a;gl.useProgram(p);gl.bindVertexArray(this.netz);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.maske);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,d.tex);
     gl.uniform1i(u.bild,0);gl.uniform1i(u.maske,1);gl.activeTexture(gl.TEXTURE2);const r=ding&&ding.real&&ding.real[a];gl.bindTexture(gl.TEXTURE_2D_ARRAY,r?r.tex:this.maske);gl.uniform1i(u.tiefe,2);gl.uniform4fv(u.nahfern,r?r.nf:[0,0,0,0]);if(r)gl.uniform4fv(u.fenster,r.fenster);gl.activeTexture(gl.TEXTURE0);gl.uniformMatrix4fv(u.P,false,P);gl.uniformMatrix4fv(u.V,false,V);gl.uniform4fv(u.q,k);gl.uniform4fv(u.t,d.t);gl.uniform4fv(u.k0,d.k0);gl.uniform4fv(u.k1,d.k1);gl.uniform2fv(u.lage,d.lage);gl.uniform1f(u.misch,d.misch);gl.uniform1f(u.weit,this.weit);gl.uniform1f(u.sauber,this.sauber);gl.uniform3fv(u.zoom,this.zoom);gl.uniform3fv(u.hell,this.hell);gl.uniform1f(u.sicht,this.sicht*(this.sicht2??1));gl.uniform1f(u.schatten,this.schatten||0);gl.uniform1f(u.luft,this.luft||0);gl.uniform3fv(u.haut,this.haut||[1,1,1]);const ov=this.oval&&this.oval[b];gl.uniform4fv(u.oval,ov?ov.slice(0,4):[.5,.5,1,1]);gl.uniform2fv(u.hals0,ov?[ov[4],0]:[0,0]);gl.uniform3fv(u.hautfarbe,this.haut&&this.hautfarbe||[0,0,0]);gl.uniform4fv(u.hals,this.hals&&this.hals[b]||[0,0,0,0]);
-    const g=this.gesicht[b];if(g){gl.uniform4fv(u.aug,g.aug);gl.uniform3fv(u.blick,g.blick);gl.uniform2fv(u.iris,g.iris);gl.uniform1f(u.roll,g.roll)}else gl.uniform3fv(u.blick,LEER);
+    const g=this.gesicht[b];if(g){gl.uniform4fv(u.aug,g.aug);gl.uniform3fv(u.blick,g.blick);gl.uniform2fv(u.iris,g.iris);gl.uniform1f(u.roll,g.roll);gl.uniform1f(u.quer,g.quer||1)}else gl.uniform3fv(u.blick,LEER);
     gl.uniform2f(u.form,this.form.typ,this.form.skala);gl.uniform1f(u.ding,ding?1:0);if(ding){gl.uniformMatrix4fv(u.M,false,ding.M);gl.uniform1f(u.seite,b?1:-1);gl.uniform1f(u.relief,ding.relief);gl.uniform1f(u.D,ding.D);gl.uniform2fv(u.mitte,ding.mitte[b]);gl.uniform2fv(u.masse,ding.masse);gl.uniform2fv(u.nase,ding.nase);gl.uniform1f(u.kipp,ding.kipp||0);const q=!ding.mono&&ding.paar&&ding.paar[b];gl.uniform1f(u.eins,q?ding.eins:0);if(q)gl.uniform4fv(u.paar,q)}else gl.uniform2fv(u.fern2,this.fern?this.fern[a]:[0,0]);
     gl.drawElements(gl.TRIANGLES,this.n,gl.UNSIGNED_SHORT,0)}
   schrift(t){
