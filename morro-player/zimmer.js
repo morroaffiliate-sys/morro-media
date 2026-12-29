@@ -2,7 +2,7 @@
 import {klemm} from './mathe.js';
 export class Zimmer{
   constructor(){this.f=[1,1,1];this.ziel=[1,1,1];this.an=false;this.t=0}
-  async start(){this.strom=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:320},height:{ideal:240},frameRate:{ideal:10}}});this.v=document.createElement('video');this.v.muted=this.v.playsInline=true;this.v.srcObject=this.strom;await this.v.play();this.x=new OffscreenCanvas(24,18).getContext('2d',{willReadFrequently:true});this.an=true}
+  async start(){if(this.an||this.start_)return;this.start_=true;try{this.strom=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:320},height:{ideal:240},frameRate:{ideal:10}}});this.v=document.createElement('video');this.v.muted=this.v.playsInline=true;this.v.srcObject=this.strom;await this.v.play();this.x=new OffscreenCanvas(24,18).getContext('2d',{willReadFrequently:true});this.an=true}catch(e){this.stop();throw e}finally{this.start_=false}}
   stop(){this.an=false;this.strom?.getTracks().forEach(t=>t.stop());this.f=[1,1,1];this.ziel=[1,1,1]}
   static faktor(d){
     let r=0,g=0,b=0,n=0;for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2];n++}r/=n*255;g/=n*255;b/=n*255;

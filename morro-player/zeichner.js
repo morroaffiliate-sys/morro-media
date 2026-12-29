@@ -18,7 +18,7 @@ vec4 e=V*M*vec4(a+vec3(0.,0.,D),1.);fern=-e.z;gl_Position=P*e;}
 gl_Position.z=0.;}`;
 const FARBE=`#version 300 es
 precision highp float;precision highp sampler2DArray;
-in vec2 u;in float fern;out vec4 f;uniform sampler2D bild;uniform sampler2DArray maske,tiefe;uniform vec4 fenster;uniform vec4 nahfern;uniform vec4 t,k0,k1;uniform vec2 lage;uniform float misch,weit,sauber;uniform vec3 hell;uniform vec4 aug[2];uniform vec3 blick[2];uniform vec2 iris[2];uniform float roll;
+in vec2 u;in float fern;out vec4 f;uniform sampler2D bild;uniform sampler2DArray maske,tiefe;uniform vec4 fenster;uniform vec4 nahfern;uniform vec4 t,k0,k1;uniform vec2 lage;uniform float misch,weit,sauber;uniform vec3 hell;uniform float sicht;uniform vec4 aug[2];uniform vec3 blick[2];uniform vec2 iris[2];uniform float roll;
 float ms(vec4 k,float s,vec2 v){if(k.z<=0.)return 0.;vec2 x=(v-k.xy)/k.zw;if(any(lessThan(x,vec2(0)))||any(greaterThan(x,vec2(1))))return 0.;vec2 r=texture(maske,vec3(x,s)).rg;return mix(r.r,r.g,weit);}
 float am(vec2 v){return smoothstep(.06,.94,mix(ms(k0,lage.x,v),ms(k1,lage.y,v),misch));}
 vec3 farbe(vec2 v){return texture(bild,(v-t.xy)/t.zw).rgb;}
@@ -43,15 +43,15 @@ c=mix(c,s*y/max(z,.03),(1.-smoothstep(.45,.95,t))*smoothstep(.004,.03,l)*sauber*
 vec3 rein=s*clamp(mix(y,z,.45)/max(z,.03),.35,1.6);c=mix(c,rein,smoothstep(.97,.6,a)*sauber);}
 a*=mix(1.,smoothstep(0.,.35,a),sauber*.6);}}
 // Was in Wirklichkeit davor ist (Hand, Tasse, Tuer), verdeckt das Gesicht
-if(nahfern.z>.5){vec2 w=(gl_FragCoord.xy-fenster.xy)/fenster.zw;float s=0.;for(int i=0;i<4;i++){float d=texture(tiefe,vec3(w+R[i*2]*.006,nahfern.w)).r;float m=nahfern.x*nahfern.y/max(nahfern.y-d*(nahfern.y-nahfern.x),1e-5);s+=smoothstep(-.03,.03,m-fern);}a*=s*.25;if(a<.004)discard;}
-c=clamp(c*hell,0.,1.);f=vec4(c*a,a);}`;
+if(nahfern.z>.5){vec2 w=(gl_FragCoord.xy-fenster.xy)/fenster.zw;float s=0.;for(int i=0;i<4;i++){float d=texture(tiefe,vec3(w+R[i*2]*.006,nahfern.w)).r;float m=nahfern.z>1.5?d*nahfern.x:nahfern.x*nahfern.y/max(nahfern.y-d*(nahfern.y-nahfern.x),1e-5);s+=smoothstep(-.03,.03,m-fern);}a*=s*.25;if(a<.004)discard;}
+a*=sicht;c=clamp(c*hell,0.,1.);f=vec4(c*a,a);}`;
 const TAFEL=[`#version 300 es
 in vec2 p;uniform mat4 P,V;uniform vec4 o;out vec2 u;void main(){u=p;gl_Position=P*V*vec4(o.x+(p.x-.5)*o.z,o.y+(.5-p.y)*o.w,0.,1.);gl_Position.z=0.;}`,`#version 300 es
 precision mediump float;in vec2 u;out vec4 f;uniform sampler2D bild;uniform float rund;void main(){if(rund>.5){float d=length(u-.5)*2.;float a=1.-smoothstep(.75,1.,d);f=vec4(vec3(mix(1.,.1,smoothstep(.45,.6,d)))*a,a);}else f=texture(bild,u);}`];
 const LEER=new Float32Array(6);
 export class Zeichner{
   constructor(gl){
-    this.gl=gl;this.weit=0;this.sauber=1;this.hell=[1,1,1];this.gesicht=[null,null];this.form=FORMEN.vr180;this.zoom=[.5,.5,1];this.jetzt=null;
+    this.gl=gl;this.weit=0;this.sauber=1;this.sicht=1;this.ring=[];this.platz=null;this.hell=[1,1,1];this.gesicht=[null,null];this.form=FORMEN.vr180;this.zoom=[.5,.5,1];this.jetzt=null;
     const bau=(v,f)=>{const p=gl.createProgram();for(const [a,q] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const s=gl.createShader(a);gl.shaderSource(s,q);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));gl.attachShader(p,s)}
       gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);const u={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const n=gl.getActiveUniform(p,i).name.replace('[0]','');u[n]=gl.getUniformLocation(p,n)}return{p,u}};
     this.a=bau(KUGEL,FARBE);this.b=bau(...TAFEL);
@@ -63,16 +63,18 @@ export class Zeichner{
     this.neueTex=tex;this.voll=tex();this.teil=[tex(),tex()];this.text=tex();this.menue=tex();this.maske=tex(gl.TEXTURE_2D_ARRAY);this.fach=[-1,-1,-1,-1];
     this.lein=[null,null];this.kasten=[null,null];gl.pixelStorei(gl.UNPACK_ALIGNMENT,1)}
   leeren(fb,w,h){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
-  // Videobild und passende Masken gemeinsam uebernehmen
+  plaetze(L){if(this.schub!==L.schub||this.vonL!==L){this.schub=L.schub;this.vonL=L;for(const r of this.ring)r.t=-1}return this.ring}
   // Sofort-Modus: Videobild zwischenlagern, bis seine Maske da ist
   lagern(video,L,t){
     const gl=this.gl,K=L.kasten;if(!K[0]||!K[1])return;
-    let p=L.ring.length<14?null:L.ring.reduce((a,b)=>a.t<b.t?a:b);if(!p){p={tex:[this.neueTex(),this.neueTex()],k:[null,null],t:-1};L.ring.push(p)}
+    // der gezeigte Platz und der gerade gepruefte bleiben stehen
+    const R=this.plaetze(L);let p=R.length<14?null:R.filter(q=>q!==this.platz&&!(L.offen&&q.t===L.offen.t)).reduce((a,b)=>a.t<b.t?a:b);if(!p){p={tex:[this.neueTex(),this.neueTex()],k:[null,null],t:-1};R.push(p)}
     gl.activeTexture(gl.TEXTURE0);
     for(const a of[0,1]){const s=Math.min(1,K[a][2]*1.14),x=Math.max(0,Math.min(1-s,K[a][0]-s/2)),y=Math.max(0,Math.min(1-s,K[a][1]-s/2)),n=Math.min(1024,Math.max(256,Math.ceil(s*feld(video,this.form,a,true)[3]/128)*128));let l=this.lein[a];
       if(!l||l.canvas.width<n||l.canvas.width>n*1.6)l=this.lein[a]=new OffscreenCanvas(n,n).getContext('2d',{alpha:false,desynchronized:true});
       const c=l.canvas.width;hole(l,video,feld(video,this.form,a,true),[x,y,s,s]);gl.bindTexture(gl.TEXTURE_2D,p.tex[a]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,l.canvas);p.k[a]=[x,y,s,s]}
     p.t=t}
+  // Videobild und passende Masken gemeinsam uebernehmen
   nimm(video,M,t,art,platz=null){
     const gl=this.gl,m=M.m,[i,j,misch]=M.stelle(t),q=[[M.hol(i,0),M.hol(j,0)],[M.hol(i,1),M.hol(j,1)]];
     if(q.flat().some(x=>!x))return false;
@@ -81,7 +83,7 @@ export class Zeichner{
     if(this.m!==m){this.m=m;gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RG8,m,m,4,0,gl.RG,gl.UNSIGNED_BYTE,null);this.puffer=new Uint8Array(m*m*2);this.fach=[-1,-1,-1,-1]}
     const lege=(n,a,d)=>{const f=a*2+n%2;if(this.fach[f]===n)return f;const o=this.puffer,r=d.r;for(let x=0,l=m*m;x<l;x++){const b=r[x];o[2*x]=(b>>4)*17;o[2*x+1]=(b&15)*17}gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,f,m,m,1,gl.RG,gl.UNSIGNED_BYTE,o);this.fach[f]=n;return f};
     const neu=[0,1].map(a=>({k0:q[a][0].k,k1:q[a][1].k,misch,lage:[lege(i,a,q[a][0]),i===j?a*2+i%2:lege(j,a,q[a][1])]}));
-    if(platz){neu[0].tex=platz.tex[0];neu[1].tex=platz.tex[1];neu[0].t=platz.k[0];neu[1].t=platz.k[1];this.jetzt=neu;return true}
+    if(platz){neu[0].tex=platz.tex[0];neu[1].tex=platz.tex[1];neu[0].t=platz.k[0];neu[1].t=platz.k[1];this.jetzt=neu;this.platz=platz;return true}
     gl.activeTexture(gl.TEXTURE0);
     if(art===1){gl.bindTexture(gl.TEXTURE_2D,this.voll);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,video);neu[0].tex=neu[1].tex=this.voll;neu[0].t=[0,0,2,1];neu[1].t=[-1,0,2,1]}
     else for(let a=0;a<2;a++){
@@ -95,7 +97,7 @@ export class Zeichner{
   auge(a,P,V,ding=null){
     const gl=this.gl,d=this.jetzt&&this.jetzt[a];if(!d)return;const k=huelle(d.k0,d.k1);if(!k)return;
     const {p,u}=this.a;gl.useProgram(p);gl.bindVertexArray(this.netz);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.maske);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,d.tex);
-    gl.uniform1i(u.bild,0);gl.uniform1i(u.maske,1);gl.activeTexture(gl.TEXTURE2);const r=ding&&ding.real&&ding.real[a];gl.bindTexture(gl.TEXTURE_2D_ARRAY,r?r.tex:this.maske);gl.uniform1i(u.tiefe,2);gl.uniform4fv(u.nahfern,r?r.nf:[0,0,0,0]);if(r)gl.uniform4fv(u.fenster,r.fenster);gl.activeTexture(gl.TEXTURE0);gl.uniformMatrix4fv(u.P,false,P);gl.uniformMatrix4fv(u.V,false,V);gl.uniform4fv(u.q,k);gl.uniform4fv(u.t,d.t);gl.uniform4fv(u.k0,d.k0);gl.uniform4fv(u.k1,d.k1);gl.uniform2fv(u.lage,d.lage);gl.uniform1f(u.misch,d.misch);gl.uniform1f(u.weit,this.weit);gl.uniform1f(u.sauber,this.sauber);gl.uniform3fv(u.zoom,this.zoom);gl.uniform3fv(u.hell,this.hell);
+    gl.uniform1i(u.bild,0);gl.uniform1i(u.maske,1);gl.activeTexture(gl.TEXTURE2);const r=ding&&ding.real&&ding.real[a];gl.bindTexture(gl.TEXTURE_2D_ARRAY,r?r.tex:this.maske);gl.uniform1i(u.tiefe,2);gl.uniform4fv(u.nahfern,r?r.nf:[0,0,0,0]);if(r)gl.uniform4fv(u.fenster,r.fenster);gl.activeTexture(gl.TEXTURE0);gl.uniformMatrix4fv(u.P,false,P);gl.uniformMatrix4fv(u.V,false,V);gl.uniform4fv(u.q,k);gl.uniform4fv(u.t,d.t);gl.uniform4fv(u.k0,d.k0);gl.uniform4fv(u.k1,d.k1);gl.uniform2fv(u.lage,d.lage);gl.uniform1f(u.misch,d.misch);gl.uniform1f(u.weit,this.weit);gl.uniform1f(u.sauber,this.sauber);gl.uniform3fv(u.zoom,this.zoom);gl.uniform3fv(u.hell,this.hell);gl.uniform1f(u.sicht,this.sicht);
     const g=this.gesicht[a];if(g){gl.uniform4fv(u.aug,g.aug);gl.uniform3fv(u.blick,g.blick);gl.uniform2fv(u.iris,g.iris);gl.uniform1f(u.roll,g.roll)}else gl.uniform3fv(u.blick,LEER);
     gl.uniform2f(u.form,this.form.typ,this.form.skala);gl.uniform1f(u.ding,ding?1:0);if(ding){gl.uniformMatrix4fv(u.M,false,ding.M);gl.uniform1f(u.seite,a?1:-1);gl.uniform1f(u.relief,ding.relief);gl.uniform1f(u.D,ding.D);gl.uniform2fv(u.mitte,ding.mitte[a]);gl.uniform2fv(u.masse,ding.masse);gl.uniform2fv(u.nase,ding.nase);gl.uniform1f(u.kipp,ding.kipp||0)}
     gl.drawElements(gl.TRIANGLES,this.n,gl.UNSIGNED_SHORT,0)}
