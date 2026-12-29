@@ -19,7 +19,8 @@ export class Maske{
     if(this.b.size>6)for(const k of this.b.keys())if(k!==i&&k!==0&&this.b.size>6&&Math.abs(k-i)>1)this.b.delete(k);
     return q.p}
   // Zwei Zeitpunkte um t herum und das Mischverhaeltnis
-  stelle(t){const x=Math.max(0,Math.min(this.k.n-1,(t-(this.k.start||0))/this.k.takt+1e-3)),i=Math.floor(x);return[i,Math.min(this.k.n-1,i+1),Math.max(0,x-i-1e-3)]}
+  stelle(t){const Z=this.k.zeiten;if(Z){let a=0,b=Z.length-1;while(a<b){const m=(a+b+1)>>1;if(Z[m]<=t+.001)a=m;else b=m-1}const j=Math.min(Z.length-1,a+1);return[a,j,j>a?Math.max(0,Math.min(1,(t-Z[a])/(Z[j]-Z[a]))):0]}
+    const x=Math.max(0,Math.min(this.k.n-1,(t-(this.k.start||0))/this.k.takt+1e-3)),i=Math.floor(x);return[i,Math.min(this.k.n-1,i+1),Math.max(0,x-i-1e-3)]}
   // Gesichtslage und Augen zum Zeitpunkt t, zwischen zwei Messungen gemischt
   gesicht(t,auge){
     if(this.x<22)return null;const [i,j,f]=this.stelle(t),lies=n=>{const q=this.b.get(Math.floor(n/this.je));if(!q||!q.d)return null;const p=(n%this.je)*this.eins+auge*this.auge+16+this.m*this.m,d=new DataView(q.d,p,88),o=[];for(let k=0;k<22;k++)o.push(d.getFloat32(k*4,true));return o[0]>.3?o:null};

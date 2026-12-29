@@ -5,6 +5,7 @@ import {Kopie} from './szene.js';
 import {Live} from './live.js';
 import {Zimmer} from './zimmer.js';
 import {FORMEN,rate} from './form.js';
+import {vorab} from './vorab.js';
 import {mal,dreh,lage,um,punkt,richtung,weg,klemm,winkel} from './mathe.js';
 const $=i=>document.getElementById(i),stand=t=>{$('stand').textContent=t};
 const video=document.createElement('video');
@@ -27,23 +28,33 @@ async function nimm(film,neueMaske){
     videoName='';video.src=URL.createObjectURL(f);
     const ok=await new Promise(r=>{video.onloadeddata=()=>r(true);video.onerror=()=>r(false)});
     if(!ok){stand('Dieses Video kann der Browser nicht abspielen: '+f.name);return}
-    videoName=f.name;letzteZeit=-1;$('form').value=rate(f.name,video.videoWidth,video.videoHeight)}
+    videoName=f.name;$('sichern').hidden=true;letzteZeit=-1;$('form').value=rate(f.name,video.videoWidth,video.videoHeight)}
   zeige()}
 const paare=()=>[...liste.values()].filter(q=>q.film&&q.maske);
 async function weiter(d){const p=paare(),i=p.findIndex(q=>q.film.name===videoName);if(p.length<2)return;const q=p[(i+d+p.length)%p.length];await nimm(q.film,q.maske);await video.play()}
 async function zeige(){
   const ar=navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar').catch(()=>false),da=!!(maske&&videoName);
-  $('ar').disabled=$('messen').disabled=!da||!ar;$('vor').disabled=!da;$('sofort').hidden=!videoName||!!(maske&&!maske.live);$('sofort').disabled=!!maske;$('formzeile').hidden=!videoName;
+  $('ar').disabled=$('messen').disabled=!da||!ar;$('vor').disabled=!da;$('sofort').hidden=!videoName||!!(maske&&!maske.live);$('sofort').disabled=!!maske;$('vorab').hidden=!videoName||!!(maske&&!maske.live);$('formzeile').hidden=!videoName;
   stand((videoName?`Video: ${videoName}, ${video.videoWidth} x ${video.videoHeight}`:'Video fehlt noch.')+'\n'+(maske?maske.live?`Ohne Maske: Erkennung läuft live (${maske.weg==='GPU'?'Grafikchip':'Prozessor'}).`:`Maske: ${Math.round(maske.dauer)} Sekunden`:'Maske fehlt noch.')+(paare().length>1?`\n${paare().length} Videos mit Maske, im Menü kannst du weiterschalten.`:'')+(da&&!ar?'\nIm Zimmer starten geht nur mit der Brille.':'')+(ergebnis?'\n\n'+ergebnis:''))}
 
 $('sofort').onclick=async()=>{$('sofort').disabled=true;stand('Erkennung lädt, einmalig etwa 35 MB ...');const L=new Live;try{maske=await L.fertig;letzteZeit=-1}catch(e){L.ende();maske=null;$('sofort').disabled=false;stand('Die Live-Erkennung startet hier nicht: '+e.message);return}zeige()};
 for(const [k,f] of Object.entries(FORMEN)){const o=document.createElement('option');o.value=k;o.textContent=f.name;$('form').append(o)}
 $('form').onchange=()=>{letzteZeit=-1;if(maske?.live){maske.kasten=[null,null];maske.einzeln=false;maske.leeren()}};
+let rechnet=false,abbruch=false;
+$('vorab').onclick=async()=>{
+  if(rechnet){abbruch=true;return}
+  rechnet=true;abbruch=false;$('vorab').textContent='Abbrechen';$('ar').disabled=$('vor').disabled=$('messen').disabled=$('sofort').disabled=true;$('bild').style.display='none';z=null;let L=maske?.live?maske:null;
+  try{
+    if(!L){stand('Erkennung lädt, einmalig etwa 35 MB ...');L=await new Live().fertig}
+    const f=await vorab(video,L,FORMEN[$('form').value],(p,rest,n)=>stand(`Maske wird berechnet: ${Math.round(p*100)} %, noch etwa ${rest>90?Math.round(rest/60)+' Minuten':Math.round(rest)+' Sekunden'}.\nLass die Seite so lange offen.`),()=>abbruch);
+    L.ende();maske=await Maske.oeffnen(f);const a=$('sichern');if(a.href)URL.revokeObjectURL(a.href);a.href=URL.createObjectURL(f);a.download=videoName.replace(/\.[^.]+$/,'')+'.maske';a.hidden=false;video.currentTime=0;letzteZeit=-1;zeige()}
+  catch(e){L?.ende();maske=null;zeige();stand(abbruch?'Abgebrochen.':'Das hat nicht geklappt: '+e.message)}
+  rechnet=false;$('vorab').textContent='Maske hier vorab berechnen (ruckelfrei, dauert länger)'};
 // ---- Bild holen: genau dann, wenn der Browser ein neues Videobild meldet
 const ART=['Ausschnitt','Ganzes Bild'];
 let art=0,rueck=0,letzteRueck=0,zeitBild=0,holzeit=0,holzahl=0,letzteZeit=-1,verzug=.12;
 function holen(t){
-  if(!z||!maske||Math.abs(t-letzteZeit)<1e-4)return;
+  if(rechnet||!z||!maske||Math.abs(t-letzteZeit)<1e-4)return;
   const a=performance.now();z.form=FORMEN[$('form').value]||FORMEN.vr180;if(maske.live)maske.form=z.form;
   if(maske.live){const L=maske;L.punkte=!!(window.pruef?.O&&(pruef.O.augen||pruef.O.halt!=='blick'));
     // Ist die Erkennung langsam, werden nur die Bilder aufgehoben, die gerade geprueft werden
@@ -150,7 +161,7 @@ async function brille(messen){
     {t:'',k:kopplung}]};
   const titelzeile=()=>`${uhr(video.currentTime)} von ${uhr(video.duration||0)}`+(maske.live?`   live: ${maske.rate.toFixed(0)} Masken/s, ${maske.ms.toFixed(0)} ms`:O.augen&&!maske.x?'   (Augenkontakt braucht eine neue Maske)':O.halt==='marker'&&marker?`   ${{misst:'Marker einmessen '+Math.round(marker.progress*100)+' %',rechnet:'rechnet ...',sucht:'Marker suchen',bereit:'Marker gefunden'}[marker.phase]||''}`:'');
   const ZL=new Zimmer;
-  async function licht(v){O.licht=v;uebernehmen();if(!v){ZL.stop();return}if(ZL.an)return;try{await ZL.start();if(sitzung!==s||!O.licht)ZL.stop()}catch{O.licht=0;uebernehmen();T.auf=false;sagen('Dafür braucht die Seite die Kamera. Beende einmal und tippe auf der Seite auf „Kamera erlauben“.',8000)}}
+  async function licht(v){O.licht=v;uebernehmen();if(!v){ZL.stop();return}if(ZL.an)return;try{await ZL.start();if(sitzung!==s||!O.licht)ZL.stop()}catch{O.licht=0;uebernehmen();T.auf=false;sagen('Dafür braucht die Seite die Kamera. Beende einmal und tippe auf der Seite unter „Weitere Werkzeuge“ auf „Kamera erlauben“.',8000)}}
   const menue=()=>{T.auf=!T.auf;bis=0;if(T.auf){const m=blickM||dreh(0,0),w=Math.atan2(m[8],m[10])-.6;T.m=lage(dreh(w,-.22),[auge[0]-Math.sin(w)*.85,auge[1]-.2,auge[2]-Math.cos(w)*.85])}};
   const springen=d=>{video.currentTime=klemm(video.currentTime+d,0,Math.max(0,video.duration-.1));if(!T.auf)sagen(uhr(video.currentTime)+' von '+uhr(video.duration))};
   const zurueck=()=>{z.zoom=[.5,.5,1];nick=0;mitte=null;O.gross=1;if(O.halt!=='blick'){if(O.halt==='raum'){K.setzen(vorn());loesen();ankerWill=true}else K.rel=null}};

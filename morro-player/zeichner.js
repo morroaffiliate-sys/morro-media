@@ -85,7 +85,7 @@ export class Zeichner{
     gl.activeTexture(gl.TEXTURE0);
     if(art===1){gl.bindTexture(gl.TEXTURE_2D,this.voll);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,video);neu[0].tex=neu[1].tex=this.voll;neu[0].t=[0,0,2,1];neu[1].t=[-1,0,2,1]}
     else for(let a=0;a<2;a++){
-      const E=feld(video,this.form,a,false),W=E[2],H=E[3],k=huelle(q[a][0].k,q[a][1].k);neu[a].tex=this.teil[a];
+      const E=feld(video,this.form,a,!!M.k?.quadrat),W=E[2],H=E[3],k=huelle(q[a][0].k,q[a][1].k);neu[a].tex=this.teil[a];
       if(!k){neu[a].t=[0,0,1,1];continue}
       const s=Math.min(2048,Math.ceil(Math.max(k[2]*W,k[3]*H)*1.1/128)*128);let l=this.lein[a];
       if(!l||l.canvas.width<s||l.canvas.width>s*1.6){l=this.lein[a]=new OffscreenCanvas(s,s).getContext('2d',{alpha:false,desynchronized:true});l.imageSmoothingQuality='medium'}
