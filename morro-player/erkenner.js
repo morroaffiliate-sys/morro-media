@@ -13,16 +13,16 @@ onmessage=async e=>{const m=e.data;
       D=await V.FaceDetector.createFromOptions(wege(),{baseOptions:{modelAssetPath:b+'gesicht.tflite',delegate:'CPU'},runningMode:'IMAGE',minDetectionConfidence:.5});
       postMessage({art:'bereit',weg:art});return}
     const t0=performance.now();
-    if(m.art==='suche'){postMessage({art:'suche',nr:m.nr,a:m.a,f:suche(m.bild)});m.bild.close?.();return}
+    if(m.art==='suche'){postMessage({art:'suche',nr:m.nr,a:m.a,f:suche(m.bild,m.nicht)||(m.nicht?suche(m.bild):null)});m.bild.close?.();return}
     const aus=[];for(let i=0;i<m.bilder.length;i++)aus.push(eins(m.bilder[i],m.zeit+i*.01+i));
     let g=null;if(m.punkte){if(!F)F=await V.FaceLandmarker.createFromOptions(wege(),{baseOptions:{modelAssetPath:b+'mimik.task',delegate:'CPU'},runningMode:'VIDEO',numFaces:1,outputFacialTransformationMatrixes:true});g=punkte(m.bilder[0],m.zeit)}
     for(const x of m.bilder)x.close?.();
     postMessage({art:'maske',nr:m.nr,aus,g,ms:performance.now()-t0},aus.filter(Boolean).map(x=>x.r.buffer))
   }catch(x){postMessage({art:'fehler',nr:m.nr,text:String(x?.message||x),wo:m.art})}};
 // Ganzes Videoauge in ueberlappenden Kacheln absuchen, Gesichter sind bei VR180 klein
-function suche(bild){const W=bild.width,H=bild.height,c=new OffscreenCanvas(N,N),x=c.getContext('2d');let best=null;
+function suche(bild,nicht){const W=bild.width,H=bild.height,c=new OffscreenCanvas(N,N),x=c.getContext('2d');let best=null;
   for(const k of[1,.55,.34]){const s=W*k,n=Math.max(1,Math.ceil((W-s)/(s*.5))+1);for(let i=0;i<n;i++)for(let j=0;j<n;j++){const u=n>1?(W-s)*i/(n-1):0,v=n>1?(H-s)*j/(n-1):0;x.drawImage(bild,u,v,s,s,0,0,N,N);
-      for(const d of D.detect(c).detections){const q=d.boundingBox,w=q.width/N*s;if(w<W*.02)continue;const p=d.categories[0].score*Math.sqrt(w/W)*(1-.5*Math.hypot((u+(q.originX+q.width/2)/N*s)/W-.5,(v+(q.originY+q.height/2)/N*s)/H-.5));if(!best||p>best.p)best={p,x:(u+(q.originX+q.width/2)/N*s)/W,y:(v+(q.originY+q.height/2)/N*s)/H,h:q.height/N*s/H}}}
+      for(const d of D.detect(c).detections){const q=d.boundingBox,w=q.width/N*s;if(w<W*.02)continue;const mx=(u+(q.originX+q.width/2)/N*s)/W,my=(v+(q.originY+q.height/2)/N*s)/H;if(nicht&&Math.hypot(mx-nicht[0],my-nicht[1])<nicht[2]*.3)continue;const p=d.categories[0].score*Math.sqrt(w/W)*(1-.5*Math.hypot((u+(q.originX+q.width/2)/N*s)/W-.5,(v+(q.originY+q.height/2)/N*s)/H-.5));if(!best||p>best.p)best={p,x:(u+(q.originX+q.width/2)/N*s)/W,y:(v+(q.originY+q.height/2)/N*s)/H,h:q.height/N*s/H}}}
     if(best)break}
   return best&&[best.x,best.y,best.h*.62]}
 const flut=new Uint8Array(64*64),stapel=new Int32Array(64*64);
