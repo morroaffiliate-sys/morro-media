@@ -28,7 +28,7 @@ export class Uebergang{
     let R=best?.L;if(!R){const F=new Map;for(const{o,P}of teile)if(o.visible)for(let i=0;i<P.length;i+=3){const k=Math.round(Math.atan2(P[i],P[i+2])*10),e=F.get(k);if(P[i+1]<grenze&&(!e||P[i+1]<e.y))F.set(k,V(P[i],P[i+1],P[i+2]))}R=[...F.values()]}   // geschlossenes Modell: tiefster Punkt je Richtung
     if(!R.length)return;const st=Math.max(1,Math.floor(R.length/200));R=R.filter((_,i)=>i%st===0);this.mitte=R.reduce((a,p)=>a.add(p),V()).divideScalar(R.length);this.rand=R;
     const weit=.13/mass,r=new Float32Array(R.flatMap(p=>[p.x,p.y,p.z])),oben=Math.max(...R.map(p=>p.y))+weit;
-    for(const{o,P}of teile){const D=new Float32Array(P.length/3);for(let i=0;i<D.length;i++){const x=P[i*3],y=P[i*3+1],z=P[i*3+2];if(y>oben){D[i]=1;continue}let d=1e9;for(let k=0;k<r.length;k+=3){const a=x-r[k],b=y-r[k+1],c=z-r[k+2],e=a*a+b*b+c*c;if(e<d)d=e}D[i]=Math.sqrt(d)*mass}
+    for(const{o,P}of teile){const D=new Float32Array(P.length/3);for(let i=0;i<D.length;i++){const x=P[i*3],y=P[i*3+1],z=P[i*3+2];if(y>oben){D[i]=.13;continue}let d=1e9;for(let k=0;k<r.length;k+=3){const a=x-r[k],b=y-r[k+1],c=z-r[k+2],e=a*a+b*b+c*c;if(e<d)d=e}D[i]=Math.sqrt(d)*mass}
       o.geometry.setAttribute('aRand',new THREE.BufferAttribute(D,1))}
     try{this.eigenFarbe(teile,renderer)}catch(e){console.error(e)}this.farbe();
   }

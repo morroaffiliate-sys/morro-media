@@ -8,6 +8,7 @@ import {merken,holen} from './tresor.js';
 import {Sprechen,WAHL} from './sprechen.js';
 import {Leben} from './leben.js';
 import {Uebergang} from './uebergang.js';
+import {licht} from './licht.js';
 import {Sehen} from './sehen.js';
 import {Mimik} from './mimik.js';
 
@@ -31,7 +32,7 @@ async function laden(file,neu=true){
     for(const t of tex){t.anisotropy=8;const i=t.image;if(!t.isCompressedTexture&&i?.width>4096){const f=4096/Math.max(i.width,i.height);t.image=await createImageBitmap(i,{resizeWidth:Math.round(i.width*f),resizeHeight:Math.round(i.height*f),resizeQuality:'high'});i.close?.();t.needsUpdate=true}}
     for(const c of obj.children.slice()){obj.remove(c);c.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of[o.material].flat()){for(const k in m)m[k]?.isTexture&&m[k].dispose();m.dispose()}}})}
     s.traverse(o=>{if(o.isMesh){const g=o.geometry,m=g.morphAttributes;g.morphAttributes={};g.computeBoundingBox();g.computeBoundingSphere();g.morphAttributes=m}});
-    const b=new THREE.Box3().setFromObject(s),c=b.getCenter(V());half=b.getSize(V()).multiplyScalar(.5);s.position.sub(c);obj.add(s);mund.modell(s,half);leben.modell(s,half);ueb.modell(s,renderer,1);mund.wach=true;
+    const b=new THREE.Box3().setFromObject(s),c=b.getCenter(V());half=b.getSize(V()).multiplyScalar(.5);s.position.sub(c);obj.add(s);mund.modell(s,half);leben.modell(s,half);mimik.gitter.modell(s,leben.info);ueb.modell(s,renderer,1);mund.wach=true;
     geladen=file.name;$('name').textContent='Bereit';say(leben.kannBlick?'':'Dieses Modell hat keine beweglichen Augen. Es dreht sich, aber der Blick folgt nicht.');$('start').disabled=false;
     if(neu&&!await merken('datei',{name:file.name,blob:new Blob([buf])}))say('Die Datei läuft, konnte aber nicht gespeichert werden. Beim nächsten Mal wählst du sie neu aus.',true)
   }catch(e){console.error(e);say(e.message||'Die Datei ließ sich nicht öffnen.',true);$('start').disabled=!geladen}}
@@ -67,12 +68,12 @@ $('bild').onpointermove=e=>{const f=finger.get(e.pointerId);if(f){f.x=e.clientX;
 let last=0;
 function bild(t){
   const dt=Math.min(.1,(t-last)/1000||.016);last=t;if(!geladen||!laeuft)return;groesse();
-  if(dt>.024){lahm+=dt;gut=0}else{lahm=Math.max(0,lahm-dt*.6);gut+=dt}if(lahm>1.5&&grenze>1.2){lahm=0;grenze-=.2}
+  if(dt>.024){lahm+=dt;gut=0}else{lahm=Math.max(0,lahm-dt*.6);gut+=dt}if(lahm>1.5&&grenze>1.6){lahm=0;grenze-=.2}
   schauen(t,dt);fenster(auge);const s=mass.s;obj.scale.setScalar(s);obj.position.set(0,-half.y*s*.01,-half.z*s*.55);obj.updateMatrixWorld(true);
   const Z=blick.clone();Z.z=Math.max(.25,Z.z);leben.frame(dt,tasten(t),Z,s);
   if(leben.gruss>0&&!leben.folgt){const g=Math.sin(Math.PI*(1-leben.gruss));leben.w.browInnerUp=Math.max(leben.w.browInnerUp||0,.28*g);leben.w.browOuterUp=Math.max(leben.w.browOuterUp||0,.32*g);leben.gruss-=dt/.9}
   const vor=mimik.tick(dt,sehen.an&&sehen.nachmachen&&mund.modus!=='datei');mund.vorgabe=vor;mund.vorgabeM=vor?mimik.m:0;leben.folgt=!!vor;neig.x=leben.rot.x+(vor?mimik.dreh.x:0);neig.y=leben.rot.y+(vor?mimik.dreh.y:0);neig.z=leben.rot.z+(vor?mimik.dreh.z:0);if(vor){delete leben.w.blinzeln;if(leben.gruss>0)leben.gruss=0}
-  ueb.frame(dt,null,false);mund.zusatz=leben.w;mund.frame(dt);if(mund.modus==='datei')mund.ort(V(0,0,-.5),V(),new THREE.Quaternion());renderer.render(scene,camera)}
+  ueb.frame(dt,null,false);mund.zusatz=leben.w;mund.frame(dt);mimik.gitter.zungeLegen(mimik.zungeX||0,vor?(mimik.zungeQ||0)*mimik.m:0);mimik.gitter.frame(dt,mund.vorgabeM||0,mund.vorgabe?.mouthRollLower||0);if(mund.modus==='datei')mund.ort(V(0,0,-.5),V(),new THREE.Quaternion());renderer.render(scene,camera)}
 renderer.setAnimationLoop(bild);
 
 // ---------- Vollbild, Bildschirm wach halten, Menü
@@ -104,4 +105,5 @@ addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e
 $('datei').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)laden(f)};
 $('tipp').hidden=eigen();mund.wahl=WAHL.some(([k])=>k===read('ausdruck'))?read('ausdruck'):'auto';
 (async()=>{const d=await holen('datei');if(d?.blob)await laden(new File([d.blob],d.name),false);else if(!geladen&&!$('info').textContent)say('Wähle zuerst dein Modell aus. Es bleibt auf diesem Gerät.')})();
-self.app={mimik,nachmachen,sehen,leben,mund,ueb,obj,camera,renderer,scene,laden,auge,ziel,blick,bild,get mass(){return mass},get laeuft(){return laeuft}};
+licht.uRandL.value=1;licht.uFeucht.value=1;     // nur auf Schwarz, also hier; die Brille lässt das Randlicht aus
+self.app={licht,mimik,nachmachen,sehen,leben,mund,ueb,obj,camera,renderer,scene,laden,auge,ziel,blick,bild,get mass(){return mass},get laeuft(){return laeuft}};

@@ -1,24 +1,10 @@
 // Lässt ein Modell mit Bewegungsformen zum Ton sprechen: Mikrofon oder Tonaufnahme -> Laute -> Mund
 const mix=(o,k,v)=>o[k]=(o[k]||0)+v,clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),step=(x,a,b)=>{x=clamp((x-a)/(b-a));return x*x*(3-2*x)};
+import {einstellungen} from './einstellungen.js';
+// F und V: kleinste Kieferöffnung, bei der die Unterlippe an der Zahnkante anliegt. Geschlossene, gepresste Lippen zählen nicht
+export const fvKontakt=(rolle,zu=0)=>{const e=einstellungen.fv,r=clamp(rolle||0)*(1-clamp(zu||0));return e.an?Math.max(0,r*e.steigung+e.versatz-e.druck*step(r,.2,.6)):0};
 // Mundstellung je Laut
-const LAUT=[
-  {jawOpen:.74,mouthStretch:.12,mouthLowerDown:.30,mouthUpperUp:.15},                                        // a
-  {jawOpen:.42,mouthStretch:.34,mouthSmile:.22,mouthLowerDown:.34,mouthUpperUp:.22,cheekSquint:.12},        // e ä
-  {jawOpen:.17,mouthStretch:.52,mouthSmile:.38,mouthLowerDown:.36,mouthUpperUp:.25,cheekSquint:.20},        // i j
-  {rund:.72,jawOpen:.10},                                                                                    // o
-  {spitz:.85,jawOpen:.04},                                                                                   // u ü
-  {mouthClose:1},                                                                                            // m b p
-  {tongueUp:.55,jawOpen:.05,mouthStretch:.45,mouthSmile:.12,mouthLowerDown:.52,mouthUpperUp:.25},                        // s z ch
-  {tongueVor:.95,jawOpen:.18,mouthStretch:.15,mouthLowerDown:.30},                                             // th
-  {tongueUp:1,jawOpen:.18,mouthStretch:.18,mouthLowerDown:.32},                                            // d t
-  {jawOpen:.03,mouthRollLower:1,mouthUpperUp:.35},                                                           // f w
-  {jawOpen:.28,mouthStretch:.15,mouthLowerDown:.20},                                                         // k g ach
-  {tongueUp:1.05,jawOpen:.19,mouthStretch:.12,mouthLowerDown:.25},                                             // n l
-  {jawOpen:.24,mouthFunnel:.28,mouthPucker:.15},                                                             // r
-  {jawOpen:.10,mouthFunnel:1.05,mouthLowerDown:.15,mouthShrugLower:.20},                                     // sch
-  {},                                                                                                        // Pause
-  {jawOpen:.26,mouthStretch:.10,mouthLowerDown:.15},                                                         // unbetontes e
-  {rund:.42,spitz:.25,jawOpen:.10}];                                                                         // ö
+const LAUT='a e i o u mbp s th dt f k nl r sch pause schwa oe'.split(' ').map(k=>einstellungen.laute[k]||{});
 // Ausdruck je Stimmung bei voller Stärke; m = Teile des Mundes, die beim Lautebilden zurücktreten
 const AUSDRUCK={
   froh:{m:{mouthSmileLeft:.95,mouthSmileRight:.84,mouthUpperUp:.12},cheekSquint:.95,eyeSquint:.42,browOuterUp:.42,browDown:.24},
@@ -114,7 +100,7 @@ export class Sprechen{
     const hell=this.erregt,kante=new Float32Array(17);{let s=0;for(let v=0;v<17;v++)s+=kante[v]=p[v]**1.35;for(let v=0;v<17;v++)kante[v]/=s||1}
     const tor=.06+.94*step(this.sicher,.27,.37);const reden=tor*(laut>0||p[14]<.5&&an&&jetzt-(this.gehoert||0)<200?(1-p[14]*.8):0),zu=clamp((p[5]-.12)*2.1)*reden,lz=clamp((p[9]-.12)*1.7)*reden*(1-zu);
     if(this.eigen)for(let v=0;v<17;v++){if(v!==14)mix(z,VIS[NAH[v]],p[v]*reden)}
-    else{for(let v=0;v<17;v++)if(v!==5&&v!==9)for(const k in LAUT[v])mix(z,k,LAUT[v][k]*kante[v]*reden*(1-zu)*(k==='jawOpen'?(.50+.32*laut)*(1-.75*lz):k.startsWith('tongue')?1.1:(1-.6*lz)*(.75+.35*laut+.12*hell))*1.12);
+    else{for(let v=0;v<17;v++)if(v!==5&&v!==9)for(const k in LAUT[v])mix(z,k,LAUT[v][k]*kante[v]*reden*(1-zu)*(k==='jawOpen'?(.50+.32*laut)*(1-.75*lz):k.startsWith('tongue')||k==='biss'?1-lz:(1-.6*lz)*(.75+.35*laut+.12*hell))*1.12);
       z.mouthClose=zu;mix(z,'mouthPress',.35*step(zu,.6,1));mix(z,'mouthRollLower',lz);mix(z,'mouthUpperUp',lz*.3);
       const echt=this.teile.some(m=>'lachen'in m.morphTargetDictionary);if(this.stark.lachen){if(echt)z.jawOpen=(z.jawOpen||0)*(1-Math.max(.9*this.stark.lachen,.5*(this.laechelt||0)));else mix(z,'jawOpen',.34*laut*this.stark.lachen)}const g=.40+.10*hell+.14*this.schlag+.16*(this.stark.lachen||0);z.jawOpen=g*Math.tanh((z.jawOpen||0)/g)}      // weiche Obergrenze: Reden öffnet gut ein Drittel, erst Lachen und Betonung mehr
     // Augen, Brauen und Haltung, damit es lebendig wirkt
@@ -136,11 +122,31 @@ export class Sprechen{
       const l=g*(1+.10*Math.sin(n*.83+nr*2)+.07*Math.sin(n*1.9+nr)),A=AUSDRUCK[k];for(const j in A.m)mix(z,j,A.m[j]*l*frei);for(const j in A)if(j!=='m')mix(z,j,A[j]*l)}
     if(G.wuetend>.2&&laut<.1)mix(z,'mouthPress',.45*G.wuetend);
     // Berührung und Blick dazumischen
-    if(this.vorgabe){const m=this.vorgabeM;for(const k of new Set([...Object.keys(z),...Object.keys(this.vorgabe)]))z[k]=(z[k]||0)*(1-m)+(this.vorgabe[k]||0)*m}
+    if(this.vorgabe){const m=this.vorgabeM;for(const k of new Set([...Object.keys(z),...Object.keys(this.vorgabe)]))z[k]=(z[k]||0)*(1-m)+(this.vorgabe[k]||0)*m;
+      // Kamera zeigt Vokale und Öffnung, das eigene Mikrofon die Laute, die man kaum sieht. Widerspricht das Bild, gewinnt das Bild
+      const t=einstellungen.live.ton*m*(this.modus==='mikro'?1:0);if(t>0&&!this.eigen){const j=z.jawOpen||0,eng=1-step(j,.28,.60),max=(k,v)=>{if(v>(z[k]||0))z[k]=v},n=reden*(1-zu)*(1-lz),f=lz*eng*t,b=zu*(1-step(j,.12,.35))*t,ss_=clamp(kante[6]*1.4)*n*(1-step(j,.42,.70))*t,sch=clamp(kante[13]*1.4)*n*(1-step(j,.42,.70))*t;
+        max('mouthRollLower',f);max('mouthUpperUp',.30*f);if(f>0)z.mouthClose=(z.mouthClose||0)*(1-f);max('mouthClose',b);
+        max('biss',Math.max(.8*ss_,.7*sch));max('mouthLowerDown',.40*ss_*(1-(z.mouthLowerDownLeft||0)));max('mouthFunnel',.7*sch*(1-(z.rund||0)-(z.spitz||0)));if(ss_+sch>0){const q=clamp(ss_+sch);z.mouthClose=(z.mouthClose||0)*(1-q);z.jawOpen=(z.jawOpen||0)*(1-.8*q)}
+        const zu_=Math.max((LAUT[8].tongueUp||0)*kante[8],(LAUT[11].tongueUp||0)*kante[11])*1.3*n*t;max('tongueUp',zu_);if(zu_>.05)max('jawOpen',.12*clamp(zu_*3))}}
     const x=this.zusatz;for(const k in x){if(k==='blinzeln')continue;const v=x[k]||0,c=z[k]||0;z[k]=k==='jawOpen'?(c>=1?c:Math.min(1,c+v*(1-c))):Math.max(c,v)}if(x.mouthClose)z.jawOpen=(z.jawOpen||0)*(1-x.mouthClose);
-    const fix=this.modus==='datei'?1:.45,W=this.w;for(const k of new Set([...Object.keys(W),...Object.keys(z)])){
-      const t=z[k]||0,c=W[k]||0,auge=k.startsWith('eyeBlink'),tau=auge||this.vorgabeM>.5?.012:/^eye(Wide|Squint)/.test(k)?.07:/^(brow|cheek|nose|mouth(Smile|Frown)(L|R))/.test(k)?.08:fix*(k==='mouthClose'||k==='mouthRollLower'?(t>c?.028:.05):k==='lachen'?.09:k.startsWith('tongue')?.04/fix:k==='jawOpen'?(zu>.35?.03:(t>c?.115:.13)*(1-.35*(this.stark.lachen||0))):t>c?.045:.07);W[k]=c+(t-c)*(1-Math.exp(-dt/tau));if(W[k]<.0005&&!t)W[k]=0}
+    // Nicht überdehnen: Obergrenzen je Form, gerundete Lippen ziehen nicht in die Breite, Mundwinkel teilen sich eine Gesamtbreite
+    {const live=this.vorgabeM>=.5,g=live?einstellungen.live.grenzen:einstellungen.grenzen,ru=clamp((z.rund||0)+(z.spitz||0)+.7*(z.mouthFunnel||0));for(const k in g)if(k!=='breite'&&z[k]>g[k])z[k]=g[k];
+      for(const k of['mouthStretch','mouthSmile','mouthSmileLeft','mouthSmileRight'])if(z[k])z[k]*=1-(live?.45:.85)*ru;
+      const la=Math.max(z.laecheln||0,z.grinsen||0,z.lachen||0),sm=(z.mouthSmile||0)+Math.max(z.mouthSmileLeft||0,z.mouthSmileRight||0),b=(z.mouthStretch||0)+sm,frei=Math.max(0,g.breite-la);if(b>frei&&b>0)for(const k of['mouthStretch','mouthSmile','mouthSmileLeft','mouthSmileRight'])if(z[k])z[k]*=frei/b;
+      if(z.rund+z.spitz>1.05){const q=1.05/(z.rund+z.spitz);z.rund*=q;z.spitz*=q}}
+    // Ruhe: Mund ganz schließen, sobald es länger still ist. Finger am Mund, Staunen und Lachen dürfen ihn offen halten
+    {const r=einstellungen.ruhe,still=reden<.12||p[14]>.8||laut<.02;this.stillSeit=still?(this.stillSeit||0)+dt:0;const s=this.stark,offen=clamp(Math.max((this.zusatz.jawOpen||0)*12,this.vorgabeM>=.5?1:this.vorgabeM||0,(s.ueberrascht||0)*1.2,(s.lachen||0)*1.4)),soll=this.stillSeit>r.nach?r.schliessen*(1-offen):0;
+      this.ruheZu=(this.ruheZu||0)+(soll-(this.ruheZu||0))*(1-Math.exp(-dt/((soll?r.dauer:.05)*.5)));const q=this.ruheZu;if(q>.002){z.mouthClose=Math.max(z.mouthClose||0,q);for(const k of['jawOpen','mouthUpperUp','mouthLowerDown','mouthStretch','mouthFunnel'])if(z[k])z[k]*=1-q}}
+    // F und V: nicht weiter öffnen als bis kurz hinter den Kontakt. Beim Nachmachen gilt der Kiefer der Person
+    if(einstellungen.fv.an){const g=step(z.mouthRollLower||0,.45,.85)*(this.vorgabeM>=.5?1-step(z.jawOpen||0,.25,.45):1)*(1-clamp(z.mouthClose||0)),o=fvKontakt(z.mouthRollLower,z.mouthClose)+einstellungen.fv.spiel;if((z.jawOpen||0)>o)z.jawOpen+=(o-z.jawOpen)*g}
+    const fvJetzt=einstellungen.fv.an&&(z.mouthRollLower||0)>.45&&(z.mouthRollLower||0)>(z.mouthClose||0);
+    const gl=einstellungen.glaettung,fix=this.modus==='datei'?1:.45,W=this.w;for(const k of new Set([...Object.keys(W),...Object.keys(z)])){
+      const t=z[k]||0,c=W[k]||0,auge=k.startsWith('eyeBlink'),tau=auge||this.vorgabeM>.5?.012:/^eye(Wide|Squint)/.test(k)?.07:/^(brow|cheek|nose|mouth(Smile|Frown)(L|R))/.test(k)?.08:fix*(k==='mouthClose'||k==='mouthRollLower'?gl.verschluss[t>c?0:1]:k==='rund'||k==='spitz'?gl.rundung[t>c?0:1]:k==='lachen'?.09:k.startsWith('tongue')||k==='biss'?gl.zunge[t>c?0:1]/fix:k==='jawOpen'?(zu>.35||fvJetzt?.03:gl.kiefer[t>c?0:1]*(1-.35*(this.stark.lachen||0))):gl.lippen[t>c?0:1]);W[k]=c+(t-c)*(1-Math.exp(-dt/tau));if(W[k]<.0005&&!t)W[k]=0}
+    // Mindestwert nach der Glättung, damit der Kiefer auch bei schnellem F nicht hinterherhinkt
+    if(fvJetzt)W.mouthClose=Math.min(W.mouthClose||0,1-clamp(W.mouthRollLower||0));      // nach M, B, P gibt die Lippe den Verschluss ans F ab
+    {const m=fvKontakt(W.mouthRollLower,W.mouthClose);if(m>(W.jawOpen||0))W.jawOpen=m}
     for(const s of['Left','Right']){const b=clamp(W['eyeBlink'+s]||0);W['eyeHalf'+s]=4*b*(1-b);lidlage.value[s==='Right'?0:1]=b*15.5-5.6*(W['eyeWide'+s]||W.eyeWide||0)*(1-b)+2.6*(W['eyeSquint'+s]||W.eyeSquint||0)*(1-b)}
+    delete W.zungeRaus;delete W.zungeSeite;
     const lid=1-clamp(Math.max(W.eyeBlinkLeft||0,W.eyeBlinkRight||0)*1.15);
     for(const m of this.teile){const d=m.morphTargetDictionary,I=m.morphTargetInfluences,Z=this.sum??=new Map;Z.clear();const leg=(i,v)=>Z.set(i,(Z.get(i)||0)+v);
       for(const k in W){let v=W[k];if(/^eye(Wide|Squint)/.test(k))v*=lid;if(k in d)leg(d[k],v);else{const l=d[k+'Left'],r=d[k+'Right'];if(l!=null)leg(l,v);if(r!=null)leg(r,v);if(l==null&&r==null)for(const a of AUCH[k]||[])if(d[a]!=null)leg(d[a],v*.6)}}
