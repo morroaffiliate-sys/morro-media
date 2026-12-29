@@ -1,5 +1,5 @@
 const KUGEL=`#version 300 es
-in vec2 p;uniform mat4 P,V,M;uniform vec4 q;uniform vec3 zoom;uniform float ding,seite,relief,D;uniform vec2 mitte,masse,nase;out vec2 u;out float fern;
+in vec2 p;uniform mat4 P,V,M;uniform vec4 q;uniform vec3 zoom;uniform float ding,seite,relief,D;uniform vec2 mitte,masse,nase;uniform float kipp;out vec2 u;out float fern;
 const float PI=3.14159265;
 vec3 strahl(vec2 w){return vec3(sin(w.x)*cos(w.y),sin(w.y),-cos(w.x)*cos(w.y));}
 vec2 winkel(vec3 v){return vec2(atan(v.x,-v.z),asin(clamp(v.y/length(v),-1.,1.)));}
@@ -7,7 +7,7 @@ void main(){fern=0.;u=q.xy+p*q.zw;
 if(ding<.5){vec2 g=zoom.xy+(u-zoom.xy)*zoom.z;float l=(g.x-.5)*PI,b=clamp((.5-g.y)*PI,-1.57,1.57);gl_Position=P*V*vec4(strahl(vec2(l,b))*20.,1.);}
 else{float cb=max(.2,cos((.5-mitte.y)*PI));vec2 w=(u-mitte)*vec2(PI*cb,-PI);w=clamp(w,-1.2,1.2);vec3 s=strahl(w);
 // Gesichtsform: vorn gewoelbt, Nase etwas weiter vorn, Haare aussen weiter hinten
-vec2 x=s.xy/-s.z*D;float r=1.-min(1.,dot(x/(masse*vec2(1.18,1.25)),x/(masse*vec2(1.18,1.25))));vec2 n=(x-nase*masse.x)/(masse*vec2(.24,.3));
+vec2 x=mat2(cos(kipp),sin(kipp),-sin(kipp),cos(kipp))*(s.xy/-s.z*D);float r=1.-min(1.,dot(x/(masse*vec2(1.18,1.25)),x/(masse*vec2(1.18,1.25))));vec2 n=(x-nase*masse.x)/(masse*vec2(.24,.3));
 float z=relief*masse.x*(1.15*(pow(r,.6)-.62)+.26*exp(-dot(n,n)));
 vec3 a=s/-s.z*(D-z);vec3 k=vec3(seite*.032,0.,0.);vec2 d=winkel(a-k)-winkel(vec3(0.,0.,-D)-k);u=mitte+d/vec2(PI*cb,-PI);
 vec4 e=V*M*vec4(a+vec3(0.,0.,D),1.);fern=-e.z;gl_Position=P*e;}
@@ -93,7 +93,7 @@ export class Zeichner{
     const {p,u}=this.a;gl.useProgram(p);gl.bindVertexArray(this.netz);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.maske);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,d.tex);
     gl.uniform1i(u.bild,0);gl.uniform1i(u.maske,1);gl.activeTexture(gl.TEXTURE2);const r=ding&&ding.real&&ding.real[a];gl.bindTexture(gl.TEXTURE_2D_ARRAY,r?r.tex:this.maske);gl.uniform1i(u.tiefe,2);gl.uniform4fv(u.nahfern,r?r.nf:[0,0,0,0]);if(r)gl.uniform4fv(u.fenster,r.fenster);gl.activeTexture(gl.TEXTURE0);gl.uniformMatrix4fv(u.P,false,P);gl.uniformMatrix4fv(u.V,false,V);gl.uniform4fv(u.q,k);gl.uniform4fv(u.t,d.t);gl.uniform4fv(u.k0,d.k0);gl.uniform4fv(u.k1,d.k1);gl.uniform2fv(u.lage,d.lage);gl.uniform1f(u.misch,d.misch);gl.uniform1f(u.weit,this.weit);gl.uniform1f(u.sauber,this.sauber);gl.uniform3fv(u.zoom,this.zoom);gl.uniform1f(u.hell,this.hell);
     const g=this.gesicht[a];if(g){gl.uniform4fv(u.aug,g.aug);gl.uniform3fv(u.blick,g.blick);gl.uniform2fv(u.iris,g.iris);gl.uniform1f(u.roll,g.roll)}else gl.uniform3fv(u.blick,LEER);
-    gl.uniform1f(u.ding,ding?1:0);if(ding){gl.uniformMatrix4fv(u.M,false,ding.M);gl.uniform1f(u.seite,a?1:-1);gl.uniform1f(u.relief,ding.relief);gl.uniform1f(u.D,ding.D);gl.uniform2fv(u.mitte,ding.mitte[a]);gl.uniform2fv(u.masse,ding.masse);gl.uniform2fv(u.nase,ding.nase)}
+    gl.uniform1f(u.ding,ding?1:0);if(ding){gl.uniformMatrix4fv(u.M,false,ding.M);gl.uniform1f(u.seite,a?1:-1);gl.uniform1f(u.relief,ding.relief);gl.uniform1f(u.D,ding.D);gl.uniform2fv(u.mitte,ding.mitte[a]);gl.uniform2fv(u.masse,ding.masse);gl.uniform2fv(u.nase,ding.nase);gl.uniform1f(u.kipp,ding.kipp||0)}
     gl.drawElements(gl.TRIANGLES,this.n,gl.UNSIGNED_SHORT,0)}
   schrift(t){
     if(this.alt===t)return;this.alt=t;const gl=this.gl,c=this.tc||(this.tc=new OffscreenCanvas(1408,640)),x=c.getContext('2d');x.clearRect(0,0,1408,640);x.font='34px system-ui,sans-serif';

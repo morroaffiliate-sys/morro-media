@@ -41,7 +41,7 @@ let art=0,rueck=0,letzteRueck=0,zeitBild=0,holzeit=0,holzahl=0,letzteZeit=-1,ver
 function holen(t){
   if(!z||!maske||Math.abs(t-letzteZeit)<1e-4)return;
   const a=performance.now();
-  if(maske.live){const L=maske;L.punkte=!!(window.pruef?.O?.augen);
+  if(maske.live){const L=maske;L.punkte=!!(window.pruef?.O&&(pruef.O.augen||pruef.O.halt!=='blick'));
     // Ist die Erkennung langsam, werden nur die Bilder aufgehoben, die gerade geprueft werden
     const los=L.fuettern(video,t);if(los||L.ms<170)z.lagern(video,L,t);letzteZeit=t;
     // so weit hinterher zeigen, dass zu jedem Bild schon die Maske da ist
@@ -73,7 +73,7 @@ $('vor').onclick=async()=>{
 const uhr=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
 const lies=(k,v)=>{try{return JSON.parse(localStorage.getItem('morro-player/'+k))??v}catch{return v}},merke=(k,v)=>{try{localStorage.setItem('morro-player/'+k,JSON.stringify(v))}catch{}};
 const HILFE='Lang drücken oder Taste A / X: Menü mit allen Einstellungen.\nKurz drücken: Pause. Halten und ziehen: verschieben. Mit beiden Händen: Größe.\nStick links/rechts: 10 Sekunden springen.';
-const WERK={halt:'blick',dreh:'zu mir',neig:'folgt',augen:0,ruhig:1,relief:1,weit:0,sauber:1,hell:1,ton:0,gross:1,davor:0};
+const WERK={halt:'blick',dreh:'zu mir',neig:'folgt',augen:0,ruhig:1,relief:1,weit:0,sauber:1,hell:1,ton:0,gross:1,davor:0,auf:1};
 let ton=null;
 $('ar').onclick=()=>brille(false);$('messen').onclick=()=>brille(true);
 async function brille(messen){
@@ -127,7 +127,7 @@ async function brille(messen){
     {t:'Festmachen',k:[['Original','blick'],['Im Raum','raum'],['Marker','marker']].map(([n,v])=>({t:n,an:O.halt===v?1:0,tu:()=>halt(v)}))},
     {t:'An der Hand',k:[['Links','links'],['Rechts','rechts']].map(([n,v])=>({t:n,an:O.halt===v?1:0,tu:()=>halt(v)}))},
     wahl('Drehung','dreh',[['Zu mir','zu mir'],['Fest','fest']]),wahl('Von oben/unten','neig',[['Folgt mir','folgt'],['Bleibt','bleibt'],['Umgekehrt','umgekehrt']]),
-    wahl('Augenkontakt','augen',[['Aus',0],['Sanft',.6],['Stark',1]]),wahl('Tiefe','relief',[['Flach',0],['Leicht',1],['Stark',2]]),
+    wahl('Aufrichten','auf',[['Aus',0],['An',1]]),wahl('Augenkontakt','augen',[['Aus',0],['Sanft',.6],['Stark',1]]),wahl('Tiefe','relief',[['Flach',0],['Leicht',1],['Stark',2]]),
     {t:'Dinge davor',k:[['Aus',0],['Verdecken',1]].map(([n,v])=>({t:n,an:O.davor===v?1:0,tu:()=>{O.davor=v;uebernehmen();if(v&&!tiefeAn){T.auf=false;sagen('Gilt ab dem nächsten Start: einmal beenden und wieder starten.',5000)}}}))},
     wahl('Ruhig halten','ruhig',[['Aus',0],['An',1]]),wahl('Ausschnitt','weit',[['Eng',0],['Weit',1]]),wahl('Haarrand','sauber',[['Original',0],['Säubern',1]]),wahl('Ton','ton',[['Normal',0],['Vom Gesicht',1]]),
     {t:'Größe, Licht',k:[{t:'Kleiner',tu:()=>groesse(1/1.12)},{t:'Größer',tu:()=>groesse(1.12)},{t:'Dunkler',tu:()=>{O.hell=klemm(O.hell-.08,.3,1.8);uebernehmen()}},{t:'Heller',tu:()=>{O.hell=klemm(O.hell+.08,.3,1.8);uebernehmen()}}]},
