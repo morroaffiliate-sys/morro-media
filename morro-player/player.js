@@ -7,6 +7,8 @@ import {Zimmer} from './zimmer.js';
 import {FORMEN,rate} from './form.js';
 import {vorab} from './vorab.js';
 import {Szenen,NAMEN,starr,um3} from './puppe.js';
+import {Leiste,Laut,WEITEN,uhr,seitenBedienung} from './leiste.js';
+import {versatzOk} from './starr.js';
 import {mal,dreh,lage,um,punkt,richtung,weg,klemm,winkel,quat} from './mathe.js';
 const $=i=>document.getElementById(i),stand=t=>{$('stand').textContent=t};
 const video=document.createElement('video');
@@ -106,20 +108,29 @@ $('vor').onclick=async()=>{
   let gier=0,nick=0,p=null;
   c.onpointerdown=e=>{p=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId)};c.onpointerup=()=>p=null;
   c.onpointermove=e=>{if(!p)return;gier+=(e.clientX-p[0])*.003;nick+=(e.clientY-p[1])*.003;p=[e.clientX,e.clientY]};
-  await video.play();
+  seitenLeiste.an();await video.play();
   const meins=z,f=1/Math.tan(.6),s=1.6;
-  const lauf=()=>{if(z!==meins)return;notfalls();z.leeren(null,1280,800);
+  const lauf=()=>{if(z!==meins){if(z!==seitenZ)seitenLeiste.aus();return}notfalls();seitenLeiste.male();z.leeren(null,1280,800);
     const cy=Math.cos(gier),sy=Math.sin(gier),cx=Math.cos(nick),sx=Math.sin(nick);
     const blick=[cy,sx*sy,-cx*sy,0,0,cx,sx,0,sy,-sx*cy,cx*cy,0,0,0,0,1];
     z.auge(0,[f/s,0,0,0,0,f,0,0,0,0,-1,-1,0,0,-.2,0],blick);requestAnimationFrame(lauf)};lauf()};
 
 // ---- Brille
-const uhr=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
 const lies=(k,v)=>{try{return JSON.parse(localStorage.getItem('morro-player/'+k))??v}catch{return v}},merke=(k,v)=>{try{localStorage.setItem('morro-player/'+k,JSON.stringify(v))}catch{}};
+// ---- Zeitleiste und Lautstaerke, fuer Brille und Seite (leiste.js)
+const LL=new Leiste(video,()=>maske,lies,merke),laut=new Laut(video,lies,merke);
+// Springt man bei Pause nur um ein Bild, kommt nicht immer eine Bildmeldung, und live ist die Maske erst spaeter fertig: dann selbst nachfassen
+let nachfass=0;
+video.addEventListener('seeked',()=>{const nr=++nachfass;let rest=maske?.live?20:1;
+  const pruefe=()=>{const t=video.currentTime,weit=(maske?.live?LL.takt:maske?.bild)*.95;if(nr!==nachfass||!z||!maske||rechnet||!video.paused||video.seeking||t-zeitBild<weit&&t>=zeitBild-.002)return;
+    if(maske.live&&Math.abs(maske.bis-t)<weit)zeigeBis(maske.bis);else if(!maske.live||maske.frei){letzteZeit=-1;holen(t)}
+    if(maske.live&&!maske.frei||--rest>0)setTimeout(pruefe,150)};
+  setTimeout(pruefe,120)});
+const seitenLeiste=seitenBedienung($('steuer'),LL,laut);
 // Dateinamen werden nicht gespeichert, nur eine Kennung daraus
 const kennung=n=>{let a=5381,b=52711;for(const c of n){const k=c.codePointAt(0);a=Math.imul(a,33)^k;b=Math.imul(b,31)+k|0}return '#'+(a>>>0).toString(36)+(b>>>0).toString(36)};
 try{for(const k of Object.keys(localStorage))if(k.startsWith('morro-player/stelle/')&&!k.startsWith('morro-player/stelle/#'))localStorage.removeItem(k)}catch{}
-const HILFE='Lang drücken oder Taste A / X: Menü mit allen Einstellungen.\nKurz drücken: Pause. Halten und ziehen: verschieben. Mit beiden Händen: Größe.\nStick links/rechts: 10 Sekunden springen.';
+const HILFE='Lang drücken oder Taste A / X: Menü mit allen Einstellungen.\nKurz drücken: Pause. Halten und ziehen: verschieben. Mit beiden Händen: Größe.\nStick links/rechts: springen, Taste B / Y: Gesicht wieder nach vorn.';
 const WERK={halt:'blick',dreh:'zu mir',neig:'folgt',augen:0,ruhig:1,relief:1,weit:0,sauber:1,hell:1,ton:0,gross:1,davor:0,auf:1,licht:0,nah:1,puppe:0,szene:1,rueck:0};
 let ton=null;
 $('kamera').onclick=async()=>{try{(await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}})).getTracks().forEach(t=>t.stop());$('kamera').textContent='Kamera ist erlaubt'}catch{$('kamera').textContent='Kamera wurde nicht erlaubt. Das geht in den Browser-Einstellungen unter Berechtigungen.'}};
@@ -147,33 +158,35 @@ async function starten(messen,halter){
   const raum=await s.requestReferenceSpace('local');if(halter.aus)throw new Error('beendet');
   let binde=null,tiefeAn=false;try{tiefeAn=O.davor&&s.depthUsage==='gpu-optimized';if(tiefeAn)binde=new XRWebGLBinding(s,gl)}catch{tiefeAn=false}
   const T=new Tafel,K=new Kopie(O),SZ=new Szenen;K.szenen=SZ;sperre=t=>O.puppe&&O.szene&&SZ.liste.length>1&&SZ.sperre(t);
-  let mitte=null,nick=0,phase=messen?0:9,t0=0,z0=null,mess=[],text='',bis=0,bilder=0,letztes=0,luecke=0,panelZeit=0,takt=null,langsam=0,stick=0,knopf=[false,false],hinweis=null,anker=null,ankerWill=false,marker=null,zuLangsam=false,gespeichert=0,auge=[0,0,0],blickM=null;
+  let mitte=null,nick=0,phase=messen?0:9,t0=0,z0=null,mess=[],text='',bis=0,bilder=0,letztes=0,luecke=0,panelZeit=0,takt=null,langsam=0,stick=0,knopf=[false,false],hinweis=null,anker=null,ankerWill=false,marker=null,warte=false,tippT=0,tippAlt='',zuLangsam=false,gespeichert=0,auge=[0,0,0],blickM=null;
   const griff=new Map,sagen=(t,ms=2500)=>{text=t;bis=performance.now()+ms;panelZeit=0;hinweis=null};
   sagen(messen?'Bitte geradeaus schauen ...':HILFE,messen?1e9:9000);
-  const uebernehmen=()=>{z.weit=O.weit?1:0;z.sauber=O.sauber&&!zuLangsam?1:0;if(!messen)merke('wahl',O);if(ton){ton.gerade.gain.value=O.ton?0:1;ton.ort.gain.value=O.ton?1:0}};
-  s.onend=()=>{sitzung=null;sperre=null;merke(merk(),video.currentTime);video.pause();try{marker?.stop()}catch{}ZL.stop();anker?.delete?.();z=null;setTimeout(()=>gl.getExtension('WEBGL_lose_context')?.loseContext(),300);zeige()};
-  const tonAn=()=>{if(ton||!O.ton&&!maske.live)return;try{const a=new AudioContext,q=a.createMediaElementSource(video),g=a.createGain(),h=a.createGain(),p=new PannerNode(a,{panningModel:'HRTF',distanceModel:'inverse',refDistance:1.2,rolloffFactor:.6});const v=a.createDelay(1);q.connect(v);v.connect(g).connect(a.destination);v.connect(h).connect(p).connect(a.destination);ton={a,gerade:g,ort:h,p,v};g.gain.value=O.ton?0:1;h.gain.value=O.ton?1:0;a.resume()}catch(e){O.ton=0;sagen('Ton aus Richtung geht hier nicht.')}};
+  const uebernehmen=()=>{z.weit=O.weit?1:0;z.sauber=O.sauber&&!zuLangsam?1:0;if(!messen)merke('wahl',O);laut.verbinden(ton,O.ton)};
+  s.onend=()=>{sitzung=null;sperre=null;LL.verwerfen();laut.verbinden(ton,0);merke(merk(),video.currentTime);video.pause();try{marker?.stop()}catch{}ZL.stop();anker?.delete?.();z=null;setTimeout(()=>gl.getExtension('WEBGL_lose_context')?.loseContext(),300);zeige()};
+  const tonAn=()=>{if(ton||!O.ton&&!maske.live)return;try{const a=new AudioContext,q=a.createMediaElementSource(video),g=a.createGain(),h=a.createGain(),p=new PannerNode(a,{panningModel:'HRTF',distanceModel:'inverse',refDistance:1.2,rolloffFactor:.6});const v=a.createDelay(1);q.connect(v);v.connect(g).connect(a.destination);v.connect(h).connect(p).connect(a.destination);ton={a,gerade:g,ort:h,p,v};laut.verbinden(ton,O.ton);a.resume()}catch(e){O.ton=0;sagen('Ton aus Richtung geht hier nicht.')}};
 
   // ---- Festmachen
   const vorn=(d=1.15,tief=.05)=>{const m=blickM||dreh(0,0),w=Math.atan2(m[8],m[10]);return{p:[auge[0]-Math.sin(w)*d,auge[1]-tief,auge[2]-Math.cos(w)*d],w}};
   const loesen=()=>{anker?.delete?.();anker=null;ankerWill=false};
-  let haltNr=0;
+  let haltNr=0;raum.addEventListener?.('reset',()=>marker?.reset());
   async function halt(h){
-    if(h===O.halt&&h!=='blick'){if(h==='raum'){K.setzen(vorn());loesen();ankerWill=true}return}
+    if(h===O.halt&&h!=='blick'&&!(h==='marker'&&marker&&!marker.running)){if(h==='raum'){K.setzen(vorn());loesen();ankerWill=true}return}
     const nr=++haltNr;if(marker&&h!=='marker'){try{marker.stop()}catch{}}
-    const vorher=O.halt;loesen();
+    const vorher=O.halt,ausBlick=vorher==='blick'||warte;loesen();if(bis-performance.now()>1e6)bis=0;tippAlt='';if(h!=='marker')warte=false;
     if(h==='blick'){O.halt=h;mitte=null;nick=0;z.zoom=[.5,.5,1];uebernehmen();return}
-    if(vorher==='blick'||!K.welt)K.setzen(vorn());
+    if(h!=='marker'&&(ausBlick||!K.welt))K.setzen(vorn());
     if(h==='marker'){
       sagen('Kamera startet ...',1e9);
       try{if(!marker){const {Marker}=await import('../morro-design/marker.js');const v=document.createElement('video');v.playsInline=true;v.muted=true;marker=new Marker(v)}
         const gut=await marker.start();if(sitzung!==s||nr!==haltNr){marker.stop();return}if(!gut)throw new Error(marker.error||'Kamera nicht verfügbar')}
-      catch(e){if(nr!==haltNr)return;sagen('Der Marker geht gerade nicht: '+(e.message||e)+'. Die Kamera musst du dieser Seite einmal erlauben.',9000);O.halt='raum';ankerWill=true;uebernehmen();return}
-      O.halt=h;K.frei();K.rel=lies('versatz',null);sagen('Schau den Marker an.',4000)}
+      catch(e){if(nr!==haltNr)return;sagen('Der Marker geht gerade nicht: '+(e.message||e)+'. Die Kamera musst du dieser Seite einmal erlauben.',9000);if(vorher==='marker')O.halt=warte?'blick':'raum';warte=false;ankerWill=O.halt==='raum';uebernehmen();return}
+      // Bis der Marker gefunden ist, bleibt alles, wie es war: das Original als Original, sonst am bisherigen Ort
+      O.halt=h;K.frei();K.anHand=false;const v=lies('versatz2',null);K.rel=versatzOk(v);if(v&&!K.rel)merke('versatz2',null);
+      if(ausBlick){warte=true;K.welt=null}else K.gleiten();sagen('Schau den Marker an.',4000);tippT=0;tippAlt=''}
     else{O.halt=h;K.frei();if(h==='raum')ankerWill=true;K.anHand=h==='links'||h==='rechts'}
     uebernehmen()}
   const traeger=fr=>{ // Woran haengt es gerade? null: nicht zu sehen
-    if(O.halt==='marker')return marker&&marker.pose?Float32Array.from(marker.pose):null;
+    if(O.halt==='marker')return marker&&marker.pose||null;
     const seite=O.halt==='links'?'left':'right';for(const q of s.inputSources)if(q.handedness===seite&&q.gripSpace){const p=fr.getPose(q.gripSpace,raum);if(p)return p.transform.matrix}return null};
 
   // ---- Menue
@@ -181,13 +194,13 @@ async function starten(messen,halter){
   const feste=(t,f,l,tu)=>({t,k:l.map(([n,v])=>({t:n,an:O[f]===v?1:0,tu:()=>tu(v)}))});
   let seite=0;
   // Gesicht auf dem Hals einer Puppe ausrichten. Alles gilt relativ zum Marker (oder Ort im Raum) und wandert mit
-  const sichern=()=>{K.neu();if(O.halt==='marker'&&K.rel)merke('versatz',K.rel);else if(O.halt==='raum'){loesen();ankerWill=true}};
+  const sichern=()=>{K.neu();if(O.halt==='marker'&&K.rel)merke('versatz2',K.rel);else if(O.halt==='raum'){loesen();ankerWill=true}};
   const ruecke=(x,y,h)=>{if(!K.welt)return;const R=starr(K.welt);for(let i=0;i<3;i++)K.welt[12+i]+=R[i]*x+R[4+i]*y+R[8+i]*h;sichern()};
   const drehe=(achse,g)=>{if(!K.welt)return;const p=[...K.welt.slice(12,15)];K.welt=lage(mal(starr(K.welt),um3(achse,g*Math.PI/180)),p);sichern()};
-  const stelle=liegt=>{if(!K.welt)return;const p=[...K.welt.slice(12,15)],w=Math.atan2(auge[0]-p[0],auge[2]-p[2]),v=[Math.sin(w),0,Math.cos(w)];
+  const stelle=liegt=>{if(!O.puppe)puppe(1);if(!K.welt)return;const p=[...K.welt.slice(12,15)],w=Math.atan2(auge[0]-p[0],auge[2]-p[2]),v=[Math.sin(w),0,Math.cos(w)];
     // steht: Gesicht zu mir. liegt auf dem Ruecken: Gesicht nach oben, Scheitel von mir weg (ich stehe an den Fuessen)
     const y=liegt?v.map(a=>-a):[0,1,0],h=liegt?[0,1,0]:v,x=[y[1]*h[2]-y[2]*h[1],y[2]*h[0]-y[0]*h[2],y[0]*h[1]-y[1]*h[0]];K.welt=lage([...x,0,...y,0,...h,0,0,0,0,1],p);sichern()};
-  const puppe=v=>{O.puppe=v;if(v&&O.halt==='blick')halt('raum').then(()=>stelle(false));uebernehmen()};
+  const puppe=v=>{if(O.puppe===v)return;O.puppe=v;if(v&&O.halt==='blick')halt('raum').then(()=>stelle(false));else if(K.welt)ruecke(0,v?-.13:.13,0);uebernehmen()};
   const puppenseite=()=>[
     feste('Gesicht sitzt','puppe',[['Frei',0],['Auf der Puppe',1]],puppe),
     {t:'Puppe steht',k:[{t:'Ich stehe vor ihr: ausrichten',tu:()=>stelle(false)}]},
@@ -197,34 +210,42 @@ async function starten(messen,halter){
     {t:'Neigen',k:[{t:'Nach links',tu:()=>drehe([0,0,1],5)},{t:'Nach rechts',tu:()=>drehe([0,0,1],-5)}]},
     wahl('Szene','szene',[['Nach Blickwinkel',1],['Läuft durch',0]]),
     wahl('Ohne Aufnahme','rueck',[['Ausblenden',0],['Trotzdem zeigen',1]])];
-  const reihen=()=>{const kopplung=[
-      {t:'−10 s',tu:()=>springen(-10)},{t:video.paused?'Weiter':'Pause',tu:()=>video.paused?video.play():video.pause()},{t:'+10 s',tu:()=>springen(10)},{t:'Schließen',tu:()=>{T.auf=false}}];
-    return[
+  const schalter=(n,f)=>({t:n,an:O[f]?1:0,tu:()=>{O[f]=O[f]?0:1;if(f==='sauber')zuLangsam=false;uebernehmen()}});
+  const reihen=()=>[
+    // Oben steht auf jeder Seite dasselbe: Zeitleiste und die haeufigsten Knoepfe
+    {leiste:LL},
+    {t:'',k:[{t:LL.knopf(-1),tu:()=>springen(-1)},{t:LL.laeuft?'Pause':'Weiter',tu:()=>video.paused?video.play():video.pause()},{t:LL.knopf(1),tu:()=>springen(1)},{t:laut.stumm?'Ton an':'Ton aus',an:laut.stumm?1:0,tu:()=>laut.umschalten()},{t:'Schließen',tu:()=>{T.auf=false}}]},
     {t:'',k:[['Das Wichtigste',0],['Puppe',2],['Mehr',1]].map(([n,v])=>({t:n,an:seite===v?1:0,tu:()=>{seite=v}}))},
     ...(seite===0?[
+      {t:'',k:[{t:'Perspektive zurücksetzen',br:2,wichtig:1,tu:perspektive},{t:'Kleiner',tu:()=>groesse(1/1.12)},{t:'Größer',tu:()=>groesse(1.12)}]},
+      {t:'Sprungweite',k:WEITEN.map(([n,v])=>({t:n,an:LL.weite===v?1:0,tu:()=>LL.waehlen(v)}))},
       feste('Festmachen','halt',[['Original','blick'],['Im Raum','raum'],['Marker','marker']],halt),
       feste('An der Hand','halt',[['Links','links'],['Rechts','rechts']],halt),
       wahl('Drehung','dreh',[['Zu mir','zu mir'],['Fest','fest']]),wahl('Von oben/unten','neig',[['Folgt mir','folgt'],['Bleibt','bleibt'],['Umgekehrt','umgekehrt']]),
       wahl('Augenkontakt','augen',[['Aus',0],['Sanft',.6],['Stark',1]]),
-      {t:'Größe',k:[{t:'Kleiner',tu:()=>groesse(1/1.12)},{t:'Größer',tu:()=>groesse(1.12)},{t:'Zurücksetzen',tu:()=>{Object.assign(O,WERK,{halt:O.halt});ZL.stop();zuLangsam=false;zurueck();uebernehmen()}}]},
-      wahl('Ausschnitt','weit',[['Eng',0],['Mit Hals',1],['Hals weich',2]])]
-    :seite===2?puppenseite():[wahl('Tiefe','relief',[['Flach',0],['Leicht',1],['Stark',2]]),wahl('Ruhig halten','ruhig',[['Aus',0],['An',1]]),wahl('Aufrichten','auf',[['Aus',0],['An',1]]),
-      feste('Dinge davor','davor',[['Aus',0],['Verdecken',1]],v=>{O.davor=v;uebernehmen();if(v&&!tiefeAn){T.auf=false;sagen('Gilt ab dem nächsten Start: einmal beenden und wieder starten.',5000)}}),
-      wahl('Ganz nah','nah',[['Wie gefilmt',0],['Angenehm',1]]),
-      feste('Licht','licht',[['Original',0],['Wie im Zimmer',1]],licht),
+      wahl('Ausschnitt','weit',[['Eng',0],['Mit Hals',1],['Hals weich',2]]),
+      ...(O.halt==='marker'&&marker?[{t:'Marker',k:[{t:'Neu aufsetzen',tu:()=>{K.gleiten();K.rel=null;merke('versatz2',null)}},{t:'Kamera neu einmessen',tu:()=>{marker.recalibrate();K.gleiten();T.auf=false;tippT=0;tippAlt=''}}]}]:[])]
+    :seite===2?puppenseite():[{t:'Lautstärke',k:[{t:'Leiser',tu:()=>laut.aendern(-.1)},{t:laut.stumm?'Stumm':laut.prozent+' %',tu:()=>laut.setzen(1)},{t:'Lauter',tu:()=>laut.aendern(.1)}]},
+      wahl('Ton kommt','ton',[['Normal',0],['Vom Gesicht',1]]),
       {t:'Helligkeit',k:[{t:'Dunkler',tu:()=>{O.hell=klemm(O.hell-.08,.3,1.8);uebernehmen()}},{t:Math.round(O.hell*100)+' %',tu:()=>{O.hell=1;uebernehmen()}},{t:'Heller',tu:()=>{O.hell=klemm(O.hell+.08,.3,1.8);uebernehmen()}}]},
-      feste('Haarrand','sauber',[['Original',0],['Säubern',1]],v=>{O.sauber=v;zuLangsam=false;uebernehmen()}),wahl('Ton','ton',[['Normal',0],['Vom Gesicht',1]]),
-      ...(maske.live||paare().length>1?[{t:'',k:[...(maske.live?[{t:'Andere Person',tu:()=>maske.wechseln()}]:[]),...(paare().length>1?[{t:'Voriges Video',tu:()=>weiter(-1)},{t:'Nächstes Video',tu:()=>weiter(1)}]:[])]}]:[])]),
-    {t:'',k:kopplung}]};
-  const titelzeile=()=>`${uhr(video.currentTime)} von ${uhr(video.duration||0)}`+(maske.live?`   live: ${maske.rate.toFixed(0)} Masken/s, ${maske.ms.toFixed(0)} ms`:seite===2&&O.puppe?`   ${SZ.liste.length>1?'Szene von '+(NAMEN[SZ.jetzt?.n]||'?'):'nur ein Blickwinkel im Video'}`:O.augen&&!maske.x?'   (Augenkontakt braucht eine neue Maske)':O.halt==='marker'&&marker?`   ${{misst:'Marker einmessen '+Math.round(marker.progress*100)+' %',rechnet:'rechnet ...',sucht:'Marker suchen',bereit:'Marker gefunden'}[marker.phase]||''}`:'');
+      feste('Licht','licht',[['Original',0],['Wie im Zimmer',1]],licht),
+      wahl('Tiefe','relief',[['Flach',0],['Leicht',1],['Stark',2]]),
+      wahl('Ganz nah','nah',[['Wie gefilmt',0],['Angenehm',1]]),
+      feste('Dinge davor','davor',[['Aus',0],['Verdecken',1]],v=>{O.davor=v;uebernehmen();if(v&&!tiefeAn){T.auf=false;sagen('Gilt ab dem nächsten Start: einmal beenden und wieder starten.',5000)}}),
+      {t:'An / Aus',k:[schalter('Ruhig halten','ruhig'),schalter('Aufrichten','auf'),schalter('Haarrand säubern','sauber')]},
+      ...(maske.live||paare().length>1?[{t:'',k:[...(maske.live?[{t:'Andere Person',tu:()=>maske.wechseln()}]:[]),...(paare().length>1?[{t:'Voriges Video',tu:()=>weiter(-1)},{t:'Nächstes Video',tu:()=>weiter(1)}]:[])]}]:[]),
+      {t:'',k:[{t:'Alles zurücksetzen',tu:()=>{Object.assign(O,WERK,{halt:O.halt});ZL.stop();zuLangsam=false;merke('versatz2',null);laut.wert=1;laut.sichern();zurueck();uebernehmen()}}]}])];
+  const titelzeile=()=>`${uhr(video.currentTime)} von ${uhr(video.duration||0)}`+(maske.live?`   live: ${maske.rate.toFixed(0)} Masken/s, ${maske.ms.toFixed(0)} ms`:seite===2&&O.puppe?`   ${SZ.liste.length>1?'Szene von '+(NAMEN[SZ.jetzt?.n]||'?'):'nur ein Blickwinkel im Video'}`:O.augen&&!maske.x?'   (Augenkontakt braucht eine neue Maske)':O.halt==='marker'&&marker?`   ${{misst:'Marker einmessen '+Math.round(marker.progress*100)+' %',rechnet:'rechnet ...',sucht:'Marker suchen',bereit:marker.visible(performance.now())?'Marker gefunden':'Marker verdeckt'}[marker.phase]||''}`:'');
   const ZL=new Zimmer;
   async function licht(v){O.licht=v;uebernehmen();if(!v){ZL.stop();return}if(ZL.an)return;try{await ZL.start();if(sitzung!==s||!O.licht)ZL.stop()}catch{O.licht=0;uebernehmen();T.auf=false;sagen('Dafür braucht die Seite die Kamera. Beende einmal und tippe auf der Seite unter „Weitere Werkzeuge“ auf „Kamera erlauben“.',8000)}}
   const menue=()=>{T.auf=!T.auf;bis=0;if(T.auf){const m=blickM||dreh(0,0),w=Math.atan2(m[8],m[10])-.6;T.m=lage(dreh(w,-.22),[auge[0]-Math.sin(w)*.85,auge[1]-.2,auge[2]-Math.cos(w)*.85])}};
-  const springen=d=>{video.currentTime=klemm(video.currentTime+d,0,Math.max(0,video.duration-.1));if(!T.auf)sagen(uhr(video.currentTime)+' von '+uhr(video.duration))};
-  const zurueck=()=>{z.zoom=[.5,.5,1];nick=0;mitte=null;O.gross=1;if(O.halt!=='blick'){if(O.halt==='raum'){K.setzen(vorn());loesen();ankerWill=true}else K.rel=null}};
+  const springen=r=>{LL.springen(r);if(!T.auf)sagen(uhr(video.currentTime)+' von '+uhr(video.duration))};
+  const zurueck=()=>{z.zoom=[.5,.5,1];nick=0;mitte=null;O.gross=1;if(O.halt!=='blick'){if(O.halt==='raum'){K.setzen(vorn());loesen();ankerWill=true}else{K.rel=null;if(O.halt==='marker')merke('versatz2',null)}}};
+  // Nur die Lage wird normal, Licht, Ton und Ausschnitt bleiben. Von Marker und Hand geht es in den Raum, damit das Gesicht sicher vor einem steht
+  const perspektive=()=>{Object.assign(O,{gross:WERK.gross,dreh:WERK.dreh,neig:WERK.neig,puppe:0});merke('versatz2',null);if(O.halt!=='blick'&&O.halt!=='raum')halt('raum');zurueck();K.frei();uebernehmen()};
   const mittelpunkt=()=>{const j=z.jetzt&&z.jetzt[0],k=j&&(j.k0[2]>0?j.k0:j.k1);return k&&k[2]>0?[k[0]+k[2]/2,k[1]+k[3]/2]:[.5,.5]};
   const groesse=f=>{
-    if(O.halt!=='blick'){O.gross=klemm(O.gross*f,.15,8);return}
+    if(O.halt!=='blick'&&!warte){O.gross=klemm(O.gross*f,.15,8);return}
     const v=z.zoom[2],n=klemm(v*f,.4,2.5),p=mittelpunkt();
     const [x,y]=z.zoom,g=[x+(p[0]-x)*v,y+(p[1]-y)*v];z.zoom=Math.abs(n-1)<1e-4?[p[0],p[1],n]:[(g[0]-p[0]*n)/(1-n),(g[1]-p[1]*n)/(1-n),n]};
 
@@ -232,13 +253,13 @@ async function starten(messen,halter){
   const strahl=(fr,q)=>{const p=fr.getPose(q.targetRaySpace,raum);return p&&p.transform.matrix};
   const zuletzt=new Map,frueh=new Map;
   const an=(e,fest)=>{const g={t:performance.now(),q:null,zug:!!fest,fest};g.gut=g.t-(frueh.get(e.inputSource)??-1e9)<30;
-    if(!fest&&T.auf){const m=strahl(e.frame,e.inputSource),h=m&&T.treffer(m);if(h){g.klick=h.f;g.tafel=true}}
+    if(!fest&&T.auf){const m=strahl(e.frame,e.inputSource),h=m&&T.treffer(m);if(h){g.tafel=true;const f=h.f;if(f?.leiste)g.zieht=f.leiste.druecken(f.teil,h.ort);else g.klick=f}}
     griff.set(e.inputSource,g)};
   s.onselectstart=e=>an(e,false);s.onsqueezestart=e=>an(e,true);
   const los=e=>{const g=griff.get(e.inputSource);griff.delete(e.inputSource);if(g)zuletzt.set(e.inputSource,g);for(const h of griff.values()){h.q=null;h.rel=null}
-    if(!g)return;g.dauer=performance.now()-g.t;
+    if(!g)return;if(g.zieht){LL.loslassen();return}g.dauer=performance.now()-g.t;
     if(!g.zug||g.tafel){setTimeout(()=>{if(g.gut&&sitzung===s)druecken(g)},0);return} // erst wenn auch select kam: Hand verloren ist kein Druecken
-    if(g.zug){if(O.halt==='raum'){loesen();ankerWill=true}else if(O.halt==='marker'&&K.rel)merke('versatz',K.rel);if(O.halt!=='blick')merke('wahl',O)}};
+    if(g.zug){if(O.halt==='raum'){loesen();ankerWill=true}else if(O.halt==='marker'&&K.rel&&marker?.pose)merke('versatz2',K.rel);if(O.halt!=='blick')merke('wahl',O)}};
   const druecken=g=>{
     if(g.tafel){if(g.klick&&g.dauer<1500){try{g.klick.tu()}catch(x){sagen('Fehler: '+x.message)}}return}
     if(phase<9)return;
@@ -248,10 +269,11 @@ async function starten(messen,halter){
   s.onselectend=los;s.onsqueezeend=los;
   let zeiger=[],schiebt=false;
   function bedienen(fr,dt){
-    zeiger=[];T.ueber='';
-    if(T.auf)for(const q of s.inputSources){const m=strahl(fr,q),h=m&&T.treffer(m);if(h){zeiger.push(h);if(h.f)T.ueber=h.f.id}}
+    zeiger=[];T.ueber='';LL.wegzeigen();
+    for(const [q,g] of griff)if(g.zieht){if(!T.auf){LL.loslassen();g.zieht=false;continue}const m=strahl(fr,q),h=m&&T.treffer(m,true);if(h)LL.ziehen(h.ort)}
+    if(T.auf)for(const q of s.inputSources){const m=strahl(fr,q),h=m&&T.treffer(m);if(h){zeiger.push(h);if(h.f){T.ueber=h.f.id;h.f.leiste?.zeigen(h.f.teil,h.ort)}}}
     const da=[];for(const [q,g] of griff){if(g.tafel)continue;const m=strahl(fr,q);if(!m)continue;const h=q.gripSpace&&fr.getPose(q.gripSpace,raum),G=h?h.transform.matrix:m;da.push([g,Math.atan2(m[8],m[10]),Math.asin(klemm(-m[9],-1,1)),[G[12],G[13],G[14]],G])}
-    const ding=O.halt!=='blick';
+    const ding=O.halt!=='blick'&&!warte;
     if(da.length>1){const [a,b]=da,d=weg(a[3],b[3]),mi=[0,1,2].map(i=>(a[3][i]+b[3][i])/2);
       if(a[0].paar&&a[0].q===null&&b[0].q===null&&d>.02){groesse(d/a[0].paar);if(ding&&a[0].mi)K.schieben(mi.map((v,i)=>v-a[0].mi[i]))}
       a[0].paar=d;a[0].mi=mi;for(const x of da){x[0].zug=true;x[0].q=null;x[0].rel=null}}
@@ -261,7 +283,7 @@ async function starten(messen,halter){
         if(ding&&K.welt){if(!g.rel)g.rel=mal(um(G),K.welt);else K.greifen(mal(G,g.rel))}
         else if(!ding){if(g.q){mitte+=winkel(w-g.q[0]);nick=klemm(nick+n-g.q[1],-1.4,1.4)}g.q=[w,n]}}}
     let x=0,y=0,k=[false,false];for(const q of s.inputSources){const a=q.gamepad;if(!a)continue;if(Math.abs(a.axes[2]||0)>Math.abs(x))x=a.axes[2];if(Math.abs(a.axes[3]||0)>Math.abs(y))y=a.axes[3];for(const i of[0,1])k[i]=k[i]||!!(a.buttons[4+i]&&a.buttons[4+i].pressed)}
-    if(Math.abs(x)>.7&&!stick){stick=1;springen(Math.sign(x)*10)}
+    if(Math.abs(x)>.7&&!stick){stick=1;springen(Math.sign(x))}
     if(Math.abs(x)<.3)stick=0;
     if(Math.abs(y)>.4&&Math.abs(x)<.5){if(ding&&K.welt&&O.halt==='raum'){K.entfernen(auge,y*dt*1.2);loesen();K.frei();schiebt=true}else groesse(Math.exp(-y*dt*.9))}
     else if(schiebt){schiebt=false;ankerWill=O.halt==='raum'}
@@ -292,16 +314,18 @@ async function starten(messen,halter){
     if(phase<9)messung(now-t0);
     if(!takt)takt=[now,bilder];else if(now-takt[0]>3000){const f=(bilder-takt[1])*1000/(now-takt[0]);langsam=f<70?langsam+1:0;if(langsam>1&&z.sauber){zuLangsam=true;z.sauber=0;ergebnis+=(ergebnis?'\n':'')+'Haarränder säubern wurde abgeschaltet, sonst ruckelt es.'}takt=[now,bilder]}
     if(marker&&O.halt==='marker')marker.frame(zeit,pose.emulatedPosition?null:blickM,dt);
-    if(O.halt!=='blick'&&!K.welt)K.setzen(vorn());
+    if(O.halt!=='blick'&&!K.welt&&!warte)K.setzen(vorn());
     if(O.halt==='raum'){
       if(anker){const p=fr.getPose(anker.anchorSpace,raum);if(p)K.traeger(p.transform.matrix)}
       else if(ankerWill&&K.welt&&!griff.size&&fr.createAnchor){ankerWill=false;const w=K.welt;fr.createAnchor(new XRRigidTransform({x:w[12],y:w[13],z:w[14]},quat(w)),raum).then(a=>{if(O.halt!=='raum'||griff.size||ankerWill){a.delete?.();if(!griff.size)ankerWill=true;return}anker=a;K.frei();if(a.requestPersistentHandle){const alt=lies('platz',null);a.requestPersistentHandle().then(id=>{merke('platz',id);if(alt&&alt!==id)s.deletePersistentAnchor?.(alt).catch(()=>{})}).catch(()=>{})}}).catch(()=>{})}}
-    else if(O.halt!=='blick'){const t=traeger(fr);if(t)K.traeger(t)}
+    else if(O.halt!=='blick'){K.auge=auge;const t=traeger(fr);if(t){K.traeger(t,dt);if(K.welt)warte=false}}
+    if(O.halt==='marker'&&marker&&!messen&&now-tippT>400){tippT=now;const t=marker.hinweis(now);if(t!==tippAlt){if(t){const neu=t.split('\n')[1]!==tippAlt.split('\n')[1]||bis<now,h=hinweis;sagen(t,1e9);if(!neu)hinweis=h}else if(tippAlt){if(marker.pose&&marker.visible(now))sagen('Marker gefunden.',1200);else bis=0}tippAlt=t}}
     bedienen(fr,dt);
     SZ.lade(maske.live?null:maske,video.duration||1e9);SZ.lang=K.s?.nl;z.hell=ZL.schritt(dt).map(v=>v*O.hell);
-    const D=O.halt==='blick'?null:K.bild(z,maske,zeitBild,auge,dt);
+    const D=O.halt==='blick'||warte?null:K.bild(z,maske,zeitBild,auge,dt);
     const s2=SZ.schritt(video,zeitBild,O.puppe&&D?K.blick:null,dt,O.puppe&&O.szene&&phase>8,O.puppe&&!O.rueck);z.sicht2=O.puppe&&D?s2:1;
-    z.fern=O.halt==='blick'?K.original(z,maske,zeitBild,dt):null;
+    z.fern=O.halt==='blick'||warte?K.original(z,maske,zeitBild,dt):null;
+    z.schatten=O.puppe?.38:0;
     z.hals=O.weit===2&&K.s?[0,1].map(a=>[K.s.mi[0]+(a?1:-1)*K.s.de[0],K.s.mi[1]+(a?1:-1)*K.s.de[1],K.s.h[1],K.s.rl]):null;
     z.gesicht=K.augen(maske,zeitBild,D,dt);
     if(now-gespeichert>5000){gespeichert=now;merke(merk(),video.currentTime)}
@@ -320,5 +344,5 @@ async function starten(messen,halter){
       if(zeigen&&hinweis)z.flaeche(v.projectionMatrix,mal(b,hinweis),[0,0,1.1,.5],z.text);
       if(T.auf){const m=mal(b,T.m);z.flaeche(v.projectionMatrix,m,[0,0,T.b,T.h],z.menue);for(const q of zeiger)z.flaeche(v.projectionMatrix,m,[q.x,q.y,.016,.016],null)}}};
   s.requestAnimationFrame(bild);
-  if(window.pruef)Object.assign(window.pruef,{O,K,T,ZL,licht,halt,menue,tonwert:()=>ton&&{zustand:ton.a.state,verzug:+ton.v.delayTime.value.toFixed(3),gerade:ton.gerade.gain.value,ort:ton.ort.gain.value},SZ,puppe,stelle,ruecke,drehe,lage:()=>({mitte,nick,zoom:[...z.zoom],...O,tafel:performance.now()<bis,menue:T.auf,text,anker:!!anker,ort:K.welt?[...K.welt.slice(12,15)]:null,fehler:gl.getError()})})}
-window.pruef={video,get sitzung(){return sitzung},get verzug(){return verzug},get z(){return z},get maske(){return maske},holen,setArt:a=>{art=a},get stat(){return{rueck,holzahl,holzeit,versetzt,echtGeht}},get zeit(){return zeitBild}};
+  if(window.pruef)Object.assign(window.pruef,{O,K,T,marker:()=>marker,ZL,SZ,puppe,stelle,ruecke,drehe,perspektive,licht,halt,menue,tonwert:()=>ton&&{zustand:ton.a.state,verzug:+ton.v.delayTime.value.toFixed(3),gerade:ton.gerade.gain.value,ort:ton.ort.gain.value},lage:()=>({mitte,nick,zoom:[...z.zoom],...O,tafel:performance.now()<bis,menue:T.auf,text,anker:!!anker,ort:K.welt?[...K.welt.slice(12,15)]:null,fehler:gl.getError()})})}
+window.pruef={video,LL,laut,get sitzung(){return sitzung},get verzug(){return verzug},get z(){return z},get maske(){return maske},holen,setArt:a=>{art=a},get stat(){return{rueck,holzahl,holzeit,versetzt,echtGeht}},get zeit(){return zeitBild}};

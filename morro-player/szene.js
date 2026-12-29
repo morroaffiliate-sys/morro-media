@@ -1,5 +1,6 @@
 import {mal,dreh,lage,um,punkt,richtung,klemm,stufe,winkel} from './mathe.js';
 import {sitz} from './puppe.js';
+import {starr,aufsetzen,begrenzen} from './starr.js';
 const EIN=dreh(0,0);
 // Das Gesicht als Gegenstand im Raum: Ort, Drehung zum Betrachter, Ruhighalten, Augen
 export class Kopie{
@@ -7,13 +8,18 @@ export class Kopie{
   setzen({p,w}){this.welt=lage(dreh(w,0),p);this.rel=null}
   frei(){this.rel=null;this.t=null}
   // Traeger (Anker, Hand, Marker) hat sich bewegt
-  traeger(t){this.t=Float32Array.from(t);
-    if(!this.rel){if(this.O.halt==='marker')this.rel=[...lage(EIN,[0,.2,0])];
+  traeger(roh,dt=0){const t=starr(roh);if(!t)return;this.t=t;const M=this.O.halt==='marker';
+    if(!this.rel){if(M)this.rel=[...mal(um(t),aufsetzen(t,this.auge,this.O.puppe?.1:.2))];
       else if(this.anHand){this.rel=[...mal(um(t),lage(this.welt||EIN,[t[12],t[13]+.2,t[14]-.02]))];this.anHand=false}
       else this.rel=[...mal(um(t),this.welt)]}
-    this.welt=mal(t,this.rel)}
-  neu(){if(this.t)this.rel=[...mal(um(this.t),this.welt)]}
-  greifen(m){this.welt=m;this.neu()}
+    const w=starr(mal(t,this.rel));if(!w){this.rel=null;return}
+    // Vom bisherigen Ort weich zum Marker gleiten statt springen
+    if(M&&this.gleit&&this.welt){this.gleit.t+=dt/.6;const f=stufe(0,1,this.gleit.t),v=this.gleit.von;if(f<1){const m=w.map((x,i)=>v[i]+(x-v[i])*f);this.welt=starr(m)||w;return}}
+    this.gleit=null;this.welt=w}
+  gleiten(){this.gleit=this.welt?{von:Float32Array.from(this.welt),t:0}:null}
+  neu(){this.gleit=null;if(this.t)this.rel=[...mal(um(this.t),this.welt)]}
+  // Zeigt das Gesicht ohnehin zum Betrachter, bleibt die unsichtbare Drehung beim Greifen, wie sie war. Sonst stuende es bei "Fest" ploetzlich schief
+  greifen(m){const w=starr(m);if(!w)return;if(this.O.dreh==='zu mir'&&!this.O.puppe&&this.welt)for(let i=0;i<11;i++)w[i]=this.welt[i];this.welt=w;this.neu()}
   schieben(d){if(!this.welt)return;for(let i=0;i<3;i++)this.welt[12+i]+=d[i];this.neu()}
   entfernen(auge,d){const w=this.welt,r=[w[12]-auge[0],w[13]-auge[1],w[14]-auge[2]],l=Math.hypot(...r)||1,n=klemm(l-d,.25,8);this.schieben(r.map(v=>v/l*n-v))}
   // Mitte und Groesse des Gesichts im Video, beide Augen
@@ -49,13 +55,13 @@ export class Kopie{
     else if(O.dreh==='zu mir')R=dreh(Math.atan2(d[0],d[2]),-klemm(n*k,-1.25,1.25));
     else{// feste Drehung aus der Lage im Raum, Neigung je nach Wahl dazu
       const l=Math.hypot(w[0],w[1],w[2])||1,B=lage([...w],[0,0,0],1);for(let i=0;i<11;i++)B[i]=w[i]/l;
-      if(k){const q=richtung(um(B),d),e=Math.atan2(q[1],Math.hypot(q[0],q[2]));R=mal(B,dreh(0,-klemm(e*k,-1,1)))}else R=B}
+      if(k){const q=richtung(um(B),d),e=Math.atan2(q[1],Math.hypot(q[0],q[2]));R=mal(B,dreh(0,-klemm(e*k,-1,1)))}else R=B;if(O.halt==='marker')R=begrenzen(R,d)}
     // Aufrichten: nur die dauerhafte Lage ausgleichen, kurze Bewegungen bleiben
     if(O.auf&&s.lang){const c=Math.cos(s.lang),q=Math.sin(s.lang);R=mal(R,[c,q,0,0,-q,c,0,0,0,0,1,0,0,0,0,1])}
     const D=.074/Math.tan(klemm(s.h[0]*z.form.skala,.01,1.2)),hb=.074;
     const mitte=[[s.mi[0]-s.de[0],s.mi[1]-s.de[1]],[s.mi[0]+s.de[0],s.mi[1]+s.de[1]]],ap=this.augpaar(M,t,dt);
     const paar=ap&&[0,1].map(a=>ap.flatMap(q=>{const l=[q[0]-mitte[0][0],q[1]-mitte[0][1]],r=[q[2]-mitte[1][0],q[3]-mitte[1][1]];return[(l[0]+r[0])/2,(l[1]+r[1])/2,...(a?r:l)]}));
-    return{M:lage(R,ort,O.gross),paar,eins:this.pa,relief:[0,.6,1][O.relief],D,mitte,masse:[hb,hb*s.h[1]/s.h[0]],nase:s.n,kipp:s.rl}}
+    return{M:lage(R,ort,O.gross>0?O.gross:1),paar,eins:this.pa,relief:[0,.6,1][O.relief],D,mitte,masse:[hb,hb*s.h[1]/s.h[0]],nase:s.n,kipp:s.rl}}
   // Augenkontakt: wie weit muss die Iris wandern?
   augen(M,t,ding,dt){
     const O=this.O;if(!O.augen||!M.x){this.a=[null,null];return[null,null]}

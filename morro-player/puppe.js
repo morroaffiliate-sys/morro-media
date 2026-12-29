@@ -42,7 +42,7 @@ export class Szenen{
       const hier=this.jetzt&&t<this.jetzt.b+.6&&t>this.jetzt.a-.6?this.jetzt:this.bei(t),arten=[...new Set(this.liste.map(s=>s.n))],w=n=>{const q=Math.min(...this.liste.filter(s=>s.n===n).map(s=>abstand(vektor(s.aus),blick)));return n==='vorn'||q<50*G?q:q+40*G};
       const best=arten.reduce((a,b)=>w(a)<=w(b)?a:b);
       if(!hier||best!==hier.n&&w(best)<w(hier.n)-9*G){if(this.neu!==best){this.neu=best;this.seit=0}this.seit+=dt}else this.neu=null;
-      if(!this.springt&&this.neu&&(this.seit>.35||!hier)){ziel=0;if(this.sicht<.04||!hier){if(hier)this.merk.set(hier.n,t);const m=this.merk.get(this.neu),q=this.liste.filter(s=>s.n===this.neu);this.gehe(video,q.find(s=>m>=s.a&&m<s.b-1)||q[0],m)}}
+      if(!this.springt&&this.neu&&(this.seit>.35||!hier||t>=hier.b-.3)){ziel=0;if(this.sicht<.04||!hier){if(hier)this.merk.set(hier.n,t);const m=this.merk.get(this.neu),q=this.liste.filter(s=>s.n===this.neu);this.gehe(video,q.find(s=>m>=s.a&&m<s.b-1)||q[0],m)}}
       else if(!this.springt&&hier&&!video.paused&&t>=hier.b-.05&&t<hier.b+.6){ // Szene zu Ende: naechste aus derselben Richtung, sonst von vorn
         const q=this.liste.filter(s=>s.n===hier.n);this.gehe(video,q[(q.indexOf(hier)+1)%q.length])}
       else if(hier&&!this.springt)this.jetzt=hier}
