@@ -137,7 +137,7 @@ const seitenLeiste=seitenBedienung($('steuer'),LL,laut);
 const kennung=n=>{let a=5381,b=52711;for(const c of n){const k=c.codePointAt(0);a=Math.imul(a,33)^k;b=Math.imul(b,31)+k|0}return '#'+(a>>>0).toString(36)+(b>>>0).toString(36)};
 try{for(const k of Object.keys(localStorage))if(k.startsWith('morro-player/stelle/')&&!k.startsWith('morro-player/stelle/#'))localStorage.removeItem(k)}catch{}
 const HILFE='Lang drücken oder Taste A / X: Menü mit allen Einstellungen.\nKurz drücken: Pause. Halten und ziehen: verschieben. Mit beiden Händen: Größe.\nStick links/rechts: springen, Taste B / Y: Gesicht wieder nach vorn.';
-const WERK={halt:'blick',dreh:'zu mir',neig:'folgt',augen:0,ruhig:1,relief:1,weit:0,sauber:1,hell:1,ton:0,gross:1,davor:0,auf:1,licht:0,nah:1,puppe:0,szene:1,rueck:0,stereo:2,hautton:null,hautregler:null};
+const WERK={halt:'blick',dreh:'zu mir',neig:'folgt',augen:0,ruhig:1,relief:1,weit:0,sauber:1,hell:1,ton:0,gross:1,davor:0,auf:1,licht:0,nah:1,puppe:0,szene:1,rueck:0,stereo:2,zimmer:0,hautton:null,hautregler:null};
 let ton=null;
 $('kamera').onclick=async()=>{try{(await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}})).getTracks().forEach(t=>t.stop());$('kamera').textContent='Kamera ist erlaubt'}catch{$('kamera').textContent='Kamera wurde nicht erlaubt. Das geht in den Browser-Einstellungen unter Berechtigungen.'}};
 $('ar').onclick=()=>brille(false);$('messen').onclick=()=>brille(true);
@@ -267,6 +267,7 @@ async function starten(messen,halter){
       wahl('Ton kommt','ton',[['Normal',0],['Vom Gesicht',1]]),
       {t:'Helligkeit',k:[{t:'Dunkler',tu:()=>{O.hell=klemm(O.hell-.08,.3,1.8);uebernehmen()}},{t:Math.round(O.hell*100)+' %',tu:()=>{O.hell=1;uebernehmen()}},{t:'Heller',tu:()=>{O.hell=klemm(O.hell+.08,.3,1.8);uebernehmen()}}]},
       feste('Licht','licht',[['Original',0],['Wie im Zimmer',1]],licht),
+      wahl('Mein Zimmer','zimmer',[['Normal',0],['Heller',.045],['Hell',.09],['Sehr hell',.15]]),
       wahl('Tiefe','relief',[['Flach',0],['Leicht',1],['Stark',2]]),
       wahl('Stereo','stereo',[['Aus',0],['Automatisch',2],['Immer an',1]]),
       wahl('Ganz nah','nah',[['Wie gefilmt',0],['Angenehm',1]]),
@@ -346,7 +347,7 @@ async function starten(messen,halter){
     if(s!==sitzung)return;s.requestAnimationFrame(bild);
     const now=performance.now(),dt=letztes?Math.min(.1,(now-letztes)/1000):.01;if(letztes)luecke=Math.max(luecke,now-letztes);letztes=now;bilder++;
     notfalls(dt);
-    const pose=fr.getViewerPose(raum);z.leeren(schicht.framebuffer,schicht.framebufferWidth,schicht.framebufferHeight);
+    const pose=fr.getViewerPose(raum);z.leeren(schicht.framebuffer,schicht.framebufferWidth,schicht.framebufferHeight,O.zimmer||0);
     if(!pose)return;
     blickM=pose.transform.matrix;auge=[blickM[12],blickM[13],blickM[14]];
     if(mitte===null)mitte=Math.atan2(blickM[8],blickM[10]);

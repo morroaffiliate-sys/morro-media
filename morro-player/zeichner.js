@@ -75,7 +75,8 @@ export class Zeichner{
     const tex=(z=gl.TEXTURE_2D)=>{const t=gl.createTexture();gl.bindTexture(z,t);for(const [k,w] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(z,k,w);return t};
     this.neueTex=tex;this.voll=tex();this.teil=[tex(),tex()];this.text=tex();this.menue=tex();this.maske=tex(gl.TEXTURE_2D_ARRAY);this.fach=[-1,-1,-1,-1];
     this.lein=[null,null];this.kasten=[null,null];gl.pixelStorei(gl.UNPACK_ALIGNMENT,1)}
-  leeren(fb,w,h){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
+  // heller: Licht ohne Deckkraft. Es wird zum Bild der echten Umgebung addiert
+  leeren(fb,w,h,heller=0){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,w,h);gl.clearColor(heller,heller*.97,heller*.9,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
   plaetze(L){if(this.schub!==L.schub||this.vonL!==L){this.schub=L.schub;this.vonL=L;for(const r of this.ring)r.t=-1}return this.ring}
   // Sofort-Modus: Videobild zwischenlagern, bis seine Maske da ist
   lagern(video,L,t){
