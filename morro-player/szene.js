@@ -2,7 +2,7 @@ import {mal,dreh,lage,um,punkt,richtung,klemm,stufe} from './mathe.js';
 const EIN=dreh(0,0),KREIS=Math.PI;
 // Das Gesicht als Gegenstand im Raum: Ort, Drehung zum Betrachter, Ruhighalten, Augen
 export class Kopie{
-  constructor(O){this.O=O;this.welt=null;this.t=null;this.rel=null;this.s=null;this.a=[null,null]}
+  constructor(O){this.O=O;this.welt=null;this.t=null;this.rel=null;this.s=null;this.a=[null,null];this.da=[0,0]}
   setzen({p,w}){this.welt=lage(dreh(w,0),p);this.rel=null}
   frei(){this.rel=null;this.t=null}
   // Traeger (Anker, Hand, Marker) hat sich bewegt
@@ -41,12 +41,12 @@ export class Kopie{
   augen(M,t,ding,dt){
     const O=this.O;if(!O.augen||!M.x){this.a=[null,null];return[null,null]}
     let w=[0,0];if(ding&&this.auge){const q=richtung(um(lage(ding.M,[0,0,0],1/(O.gross||1))),this.auge.map((v,i)=>v-ding.M[12+i]));w=[Math.atan2(q[0],q[2]),Math.atan2(q[1],Math.hypot(q[0],q[2]))]}
-    return[0,1].map(a=>{const g=M.gesicht(t,a);if(!g){this.a[a]=null;return null}
+    return[0,1].map(a=>{const g=M.gesicht(t,a);if(!g){this.a[a]=null;this.da[a]=0;return null}this.da[a]=Math.min(1,this.da[a]+dt/.25);
       const o=[8,15],ab=o.map(i=>[(g[i+4]-g[i])/g[i+2],(g[i+5]-g[i+1])/g[i+2]]),mi=[(ab[0][0]+ab[1][0])/2,(ab[0][1]+ab[1][1])/2];
       // Blick = Gesichtsdrehung plus Stellung der Iris im Auge
       const ist=[g[5]+Math.asin(klemm(mi[0]*1.2,-.9,.9)),g[6]-Math.asin(klemm((mi[1]+.04)*1.2,-.9,.9))],fehlt=[w[0]-ist[0],w[1]-ist[1]];
       const nah=1-stufe(.45,.8,Math.hypot(fehlt[0],fehlt[1]*1.2)),ziel=[klemm(fehlt[0],-.34,.34)*nah,klemm(fehlt[1],-.13,.17)*nah];
       const f=1-Math.exp(-dt/.09),v=this.a[a]||[0,0];this.a[a]=v.map((x,i)=>x+(ziel[i]-x)*f);
-      const b=[];o.forEach(i=>{const auf=O.augen*stufe(.12,.22,g[i+3])*stufe(.3,.6,g[0]);b.push(this.a[a][0]*.8*g[i+2]*auf,-this.a[a][1]*.8*g[i+2]*auf,auf>.02?g[i+6]:0)});
+      const b=[];o.forEach(i=>{const auf=O.augen*this.da[a]*(1-stufe(.42,.6,Math.abs(g[5])))*stufe(.12,.22,g[i+3])*stufe(.3,.6,g[0]);b.push(this.a[a][0]*.8*g[i+2]*auf,-this.a[a][1]*.8*g[i+2]*auf,auf>.02?g[i+6]:0)});
       return{aug:[g[8],g[9],g[10],g[11],g[15],g[16],g[17],g[18]],blick:b,iris:[g[12],g[13],g[19],g[20]],roll:g[7]}})}
 }
