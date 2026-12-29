@@ -15,7 +15,7 @@ export const einstellungen={
     ton:0,            // nur auf Wunsch: läuft das Mikrofon mit, liefert es F/V, S/Sch, M/B/P und die Zunge bei L, N, D, T. 0: nur Kamera
     gitter:{an:true,staerke:1,quer:1.5,form:.45,grenze:22}, // Lippengitter: folgt 40 Punkten rund um deinen Mund. staerke 1 = wie bei dir, quer verstärkt links/rechts, weil die Erkennung das dämpft, grenze in 0,34 mm
     schliessen:1,     // geschlossener Mund: 1 ganz dicht
-    grenzen:{mouthStretch:1.15,mouthSmile:.9,mouthLowerDown:1.4,mouthUpperUp:1.1,mouthFunnel:1,mouthPucker:1,rund:1,spitz:1,mouthRollLower:1,tongueUp:.75,tongueVor:1,tongueOut:1,biss:1,breite:1.45},
+    grenzen:{mouthStretch:1.15,mouthSmile:.9,mouthLowerDown:1.4,mouthUpperUp:1.1,mouthFunnel:1,mouthPucker:1,rund:1,spitz:1,kuss:1,mouthRollLower:1,tongueUp:.75,tongueVor:1,tongueOut:1,biss:1,breite:1.45},
     traegheit:1       // 1 normal, größer ist ruhiger, kleiner ist schneller
   },
   // Mund in Ruhe

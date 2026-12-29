@@ -23,7 +23,7 @@ function spline(c){const f=Math.floor(Math.min(c,3.999)),t=c-f,w=[0,0,0,0,0],i=[
 const reiheVon=i=>i<11?0:i<22?1:i<31?2:3,knoten=(r,k)=>k===0?0:k===4?1:2+r*3+(k-1);
 export class Griffe{
   constructor(){this.kann=false;this.neu();this.H=new Float32Array(40);this.kx=0;this.staerke=1;this.spiegel=true}
-  neu(){this.sammel=[];this.N=null;this.D=null;this.kinn=null}
+  neu(){this.sammel=[];this.N=null;this.D=null;this.kinn=null;this.kinnAlt=null}
   modell(scene,info){
     this.kann=false;this.neu();if(!info?.k)return;const K=info.k,y0=info.y0,d0=info.d0;let ge=null,mu=null;scene.traverse(o=>{if(o.isMesh&&o.name==='Gesicht')ge=o;if(o.isMesh&&o.name==='Mundinneres')mu=o});if(!ge||!mu)return;this.ge=ge;
     // Linien der Lippen in Ruhe, als Funktion der Breite
@@ -53,12 +53,17 @@ export class Griffe{
     const T=lage(fe,this.N.fe),D=li.map((p,i)=>{const a=T(p);return[(a[0]-this.N.li[i][0])*this.mass,(a[1]-this.N.li[i][1])*this.mass]});
     // Dreht sich das Gesicht, verschiebt sich der Mund scheinbar als Ganzes. Dieser gemeinsame Anteil wird mit der Drehung herausgenommen
     {const kx=.9*ss(Math.abs(gier),.10,.38),ky=.75*ss(Math.abs(nick),.12,.40);let a=0,b=0;for(const d of D){a+=d[0]/40;b+=d[1]/40}const zu=1-ss(Math.abs(D[26][1]-D[16][1]),8,24);for(const d of D){d[0]-=a*kx;d[1]-=b*ky*zu}this.gierK=1-kx;this.gier=ss(Math.abs(gier),.12,.45)}
+    // Ruhig halten: kleine Sprünge der Messpunkte sind Rauschen, große sind Bewegung. Bei geneigtem Gesicht rauschen die Punkte stärker
+    {const n=1+3*ss(Math.max(Math.abs(nick),Math.abs(gier)*.8),.08,.35),V=this.D;this.neig=n;if(V){let ma=0,mb=0;for(let i=0;i<40;i++){ma+=(D[i][0]-V[i][0])/40;mb+=(D[i][1]-V[i][1])/40}const kg=.12+.88*ss(Math.hypot(ma,mb),.7*n,2.6*n);for(let i=0;i<40;i++){const a=D[i][0]-V[i][0]-ma,b=D[i][1]-V[i][1]-mb,k=.15+.85*ss(Math.hypot(a,b),.8*n,3*n);D[i]=[V[i][0]+ma*kg+a*k,V[i][1]+mb*kg+b*k]}}}
     this.D=D;
     const k=ki.map((p,i)=>{const a=T(p);return[a[0]-this.N.ki[i][0],a[1]-this.N.ki[i][1]]});this.kinn=[k.reduce((s,v)=>s+v[0],0)/k.length*this.mass*this.gierK,k.reduce((s,v)=>s+v[1],0)/k.length*this.mass];
+    {const n=this.neig||1,V=this.kinnAlt;if(V)for(let l=0;l<2;l++){const d=this.kinn[l]-V[l];this.kinn[l]=V[l]+d*(.12+.88*ss(Math.abs(d),.7*n,2.8*n))}this.kinnAlt=[...this.kinn]}
     // Ruhelage wandert langsam mit, solange der Mund still ist
     const max=Math.max(...D.map(d=>Math.hypot(d[0],d[1])));if(max<5)for(let i=0;i<40;i++){const a=T(li[i]);for(let l=0;l<3;l++)this.N.li[i][l]+=(a[l]-this.N.li[i][l])*.01}}
   // Lage der 40 Punkte am Modell mit allen Formen und Griffen, zum Prüfen
   punkte(){const I=this.ge.morphTargetInfluences,U=griffe.uGriff.value;return MP.map((q,i)=>{let x=q[0],y=q[1];for(let k=0;k<I.length;k++)if(I[k]){x+=I[k]*this.J[k][i][0];y+=I[k]*this.J[k][i][1]}const w=spline(SP(q[0])),r=reiheVon(i);w.forEach((v,k)=>{x+=v*U[(r*5+k)*2]/this.K;y-=v*U[(r*5+k)*2+1]/this.K});return[x+griffe.uKieferX.value/this.K*this.kw[i],y]})}
+  // Lippenspalt der Person in Einheiten des Modells
+  get spalt(){return this.D?Math.max(0,this.D[26][1]-this.D[16][1]):null}
   // Kieferöffnung aus dem Kinn, 0 bis gut 1
   get kiefer(){return this.kinn&&this.jawJ?klemm((this.kinn[1]-1.2)/this.jawJ,0,1.3):null}
   get jawJ(){return this.kann?this.JK[this.D_.jawOpen]||0:0}
@@ -70,7 +75,7 @@ export class Griffe{
     const g=einstellungen.live.gitter,H=this.H,U=griffe.uGriff.value;let ziel=null,kx=0;
     if(this.kann&&this.D&&m>.002&&g.an){const I=this.ge.morphTargetInfluences,st=this.staerke*g.staerke,R=MP.map((q,i)=>{let x=q[0],y=q[1];for(let k=0;k<I.length;k++)if(I[k]){x+=I[k]*this.J[k][i][0];y+=I[k]*this.J[k][i][1]}return[this.basis[i][0]+this.D[i][0]*st-x,this.basis[i][1]+this.D[i][1]*st-y]});
       // Rest zerlegen: schief und seitlich folgt voll, die Lippenform selbst kommt vor allem aus den Bewegungsformen
-      {const i=n=>I[this.D_[n]]||0,lach=klemm((i('mouthSmileLeft')+i('mouthSmileRight'))*.8+(i('grinsen')+i('lachen')+i('laecheln'))*1.3),auf=ss(i('jawOpen'),.12,.45),sf=g.form*(1-.75*lach)*(1-.65*auf),sh=(1-.85*lach)*(1-.8*auf),sq=1-.55*(this.gier||0),mx=ss(Math.max(lach,auf),.2,.8);
+      {const i=n=>I[this.D_[n]]||0,lach=klemm((i('mouthSmileLeft')+i('mouthSmileRight'))*.8+(i('grinsen')+i('lachen')+i('laecheln'))*1.3),auf=ss(i('jawOpen'),.12,.45),sf=Math.min(1,g.form*(1+1.1*klemm(i('biss')*1.4-.2)))*(1-.75*lach)*(1-.65*auf)*(1-.7*klemm(i('kuss'))),sh=(1-.85*lach)*(1-.8*auf),sq=1-.55*(this.gier||0),mx=ss(Math.max(lach,auf),.2,.8);
       const M=R.map((_,j)=>R[SPIEGEL[j]]),S=R.map((r,j)=>[(r[0]-M[j][0])/2,(r[1]+M[j][1])/2]),A=R.map((r,j)=>[(r[0]+M[j][0])/2,(r[1]-M[j][1])/2]);let sy=0;for(const s of S)sy+=s[1]/40;let ax=0;for(const s of A)ax+=s[0]/40;
       for(let j=0;j<40;j++){R[j][0]=S[j][0]*sf+(ax+(A[j][0]-ax)*(1-.7*mx))*sq;R[j][1]=(S[j][1]-sy)*sf+sy*sh+A[j][1]*(1-.6*mx)*sq}}
       kx=klemm(this.kinn[0]*st*.9,-g.grenze,g.grenze);kx=Math.sign(kx)*Math.max(0,Math.abs(kx)-1);const quer=R.reduce((a,_,i)=>a+this.D[i][0],0)/40*st*(g.quer-1);const lat=i=>i>=22?kx*(this.kw?.[i]||0):0;ziel=new Float32Array(28);for(let i=0;i<14;i++){let a=0,b=0;for(let j=0;j<40;j++){const f=j>=22?(1-.85*fv)*(1-(this.zunge||0)):1;a+=this.L[i][j]*(R[j][0]+quer-lat(j))*(this.zunge?.35:1);b+=this.L[i][j]*R[j][1]*f}ziel[i*2]=klemm(a,-g.grenze,g.grenze);ziel[i*2+1]=klemm(b,-g.grenze,g.grenze)}}

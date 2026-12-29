@@ -35,7 +35,7 @@ vec3 nass(vec3 c,vec2 uv,vec3 w){vec2 tp=uv*2048.;float zahn=1.-step(796.,tp.y),
 vec3 re=cross(uHoch,uVorn),L=normalize(uHoch*.55+uVorn*.90+re*.30),q=normalize(cross(uHoch,N)+1e-4),b=cross(N,q);
 float h0=textureLod(map,uv,1.).r,hx=textureLod(map,uv+vec2(1.5/2048.,0.),1.).r-h0,hy=textureLod(map,uv+vec2(0.,1.5/2048.),1.).r-h0;vec3 M=normalize(N-(q*hx-b*hy)*(zahn*.8+zunge*7.+haut*3.));
 float innen=uRaum*haut*step(1202.,tp.y)*step(tp.y,1396.)*step(1090.,tp.x)*step(tp.x,1710.);if(innen>.5){c=raum(c,(tp.y-1206.)/190.,w,K,L);float u=vOrt.x/uDach.w,y=uDach.y+(uDach.z-uDach.x)*.5*u+((uDach.x+uDach.z)*.5-uDach.y)*u*u;return c*mix(.55,1.,smoothstep(-.001,.007,y-vOrt.y));}
-if(uRaum>.5&&zahn>.5){float se=abs(vOrt.x)*1000.;c*=uRaumG.y*vec3(1.,.955,.885)*mix(1.,.84,smoothstep(8.,23.,se));}
+if(uRaum>.5&&zahn>.5){float se=abs(vOrt.x)*1000.;c*=uRaumG.y*vec3(1.,.955,.885)*mix(1.,.84,smoothstep(8.,23.,se))*mix(1.,1.34,step(398.,tp.y));}
 float hell=clamp(dot(c,vec3(.33))*3.2,0.,1.),d=dot(M,L),nh=max(dot(M,normalize(L+K)),0.),nv=max(dot(M,K),0.);
 c*=mix(vec3(1.),vec3(.70,.66,.64)+vec3(.42,.45,.47)*smoothstep(-.25,.95,d),zahn*.95+zunge*.9+haut*.6);
 c*=1.-zahn*.30*pow(1.-nv,2.5);
