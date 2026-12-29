@@ -27,6 +27,19 @@ export class Kopie{
     else{const k=T=>1-Math.exp(-dt/T),m=(a,b,f)=>a.map((v,i)=>v+(b[i]-v)*f),r=this.O.ruhig;
       this.s={mi:m(s.mi,mi,k(r?.07:9)),de:m(s.de,de,k(.4)),h:m(s.h,h,k(r?.5:9)),n:m(s.n,n,k(.1)),rl:s.rl+winkel(rl-s.rl)*k(.08),lang:s.lang+winkel(rl-s.lang)*k(2.5),roh:mi}}
     this.letzt=t;return this.s}
+  // Die beiden Augen des Gesichts, wie sie linkes und rechtes Videobild sehen. Nur wo beide Bilder einzeln vermessen sind
+  augpaar(M,t,dt){
+    const g=M.live||M.k?.augen===1||!M.x?[]:[M.gesicht(t,0),M.gesicht(t,1)],gut=g[0]&&g[1]&&g[0][8]&&g[1][8]&&g[0][0]>.5&&g[1][0]>.5;
+    this.pa=klemm((this.pa||0)+(gut?dt:-dt)/.25,0,1);if(!gut)return this.pp;
+    const roh=[8,15].map(i=>[g[0][i],g[0][i+1],g[1][i],g[1][i+1]]),v=this.pp;
+    if(!v||Math.abs(t-this.pt)>.4||t<this.pt||Math.hypot(roh[0][0]-v[0][0],roh[0][1]-v[0][1])>.06)this.pp=roh;
+    else{const f=1-Math.exp(-dt/.045),d=1-Math.exp(-dt/.14);this.pp=v.map((a,i)=>{const n=roh[i],mi=[0,1].map(j=>{const x=(a[j]+a[j+2])/2;return x+((n[j]+n[j+2])/2-x)*f}),un=[0,1].map(j=>{const x=(a[j]-a[j+2])/2;return x+((n[j]-n[j+2])/2-x)*d});return[mi[0]+un[0],mi[1]+un[1],mi[0]-un[0],mi[1]-un[1]]})}
+    this.pt=t;return this.pp}
+  // Original: kommt das Gesicht naeher als etwa 45 cm, schaffen die Augen es nicht mehr, beide Bilder zu verschmelzen. Dann ruecken die Bilder etwas zusammen
+  original(z,M,t,dt){
+    const s=this.messen(z,M,t,dt);if(!s||!this.O.nah)return null;const p=this.augpaar(M,t,dt),w=p?this.pa:0;
+    const h=[0,1].map(i=>s.de[i]*(1-w)+(p?((p[0][2+i]+p[1][2+i])-(p[0][i]+p[1][i]))/4*w:0)),weit=2*Math.abs(h[0])*z.form.skala,f=1-Math.min(1,.142/Math.max(weit,1e-4));
+    return[[-h[0]*f,-h[1]],[h[0]*f,h[1]]]}
   bild(z,M,t,auge,dt){
     this.auge=auge;    const s=this.messen(z,M,t,dt);if(!s||!this.welt)return null;const O=this.O,w=this.welt,p=[w[12],w[13],w[14]],d=[auge[0]-p[0],auge[1]-p[1],auge[2]-p[2]];
     const n=Math.atan2(d[1],Math.hypot(d[0],d[2])),k={folgt:1,bleibt:0,umgekehrt:-.3}[O.neig];
@@ -38,7 +51,9 @@ export class Kopie{
     // Aufrichten: nur die dauerhafte Lage ausgleichen, kurze Bewegungen bleiben
     if(O.auf&&s.lang){const c=Math.cos(s.lang),q=Math.sin(s.lang);R=mal(R,[c,q,0,0,-q,c,0,0,0,0,1,0,0,0,0,1])}
     const D=.074/Math.tan(klemm(s.h[0]*z.form.skala,.01,1.2)),hb=.074;
-    return{M:lage(R,p,O.gross),relief:[0,.6,1][O.relief],D,mitte:[[s.mi[0]-s.de[0],s.mi[1]-s.de[1]],[s.mi[0]+s.de[0],s.mi[1]+s.de[1]]],masse:[hb,hb*s.h[1]/s.h[0]],nase:s.n,kipp:s.rl}}
+    const mitte=[[s.mi[0]-s.de[0],s.mi[1]-s.de[1]],[s.mi[0]+s.de[0],s.mi[1]+s.de[1]]],ap=this.augpaar(M,t,dt);
+    const paar=ap&&[0,1].map(a=>ap.flatMap(q=>{const l=[q[0]-mitte[0][0],q[1]-mitte[0][1]],r=[q[2]-mitte[1][0],q[3]-mitte[1][1]];return[(l[0]+r[0])/2,(l[1]+r[1])/2,...(a?r:l)]}));
+    return{M:lage(R,p,O.gross),paar,eins:this.pa,relief:[0,.6,1][O.relief],D,mitte,masse:[hb,hb*s.h[1]/s.h[0]],nase:s.n,kipp:s.rl}}
   // Augenkontakt: wie weit muss die Iris wandern?
   augen(M,t,ding,dt){
     const O=this.O;if(!O.augen||!M.x){this.a=[null,null];return[null,null]}
