@@ -1,15 +1,19 @@
+import {feld,hole,FORMEN} from './form.js';
 const KUGEL=`#version 300 es
 in vec2 p;uniform mat4 P,V,M;uniform vec4 q;uniform vec3 zoom;uniform float ding,seite,relief,D;uniform vec2 mitte,masse,nase;uniform float kipp;out vec2 u;out float fern;
-const float PI=3.14159265;
+uniform vec2 form;
+// Blickrichtung eines Bildpunkts, je nach Bildform
+vec3 punkt(vec2 g){vec2 e=(g-.5)*vec2(1.,-1.);if(form.x<.5){float l=e.x*form.y,b=clamp(e.y*form.y,-1.57,1.57);return vec3(sin(l)*cos(b),sin(b),-cos(l)*cos(b));}
+if(form.x<1.5){float r=length(e),w=r*form.y;return vec3(e/max(r,1e-5)*sin(w),-cos(w));}return normalize(vec3(e*2.*tan(form.y*.5),-1.));}
 vec3 strahl(vec2 w){return vec3(sin(w.x)*cos(w.y),sin(w.y),-cos(w.x)*cos(w.y));}
 vec2 winkel(vec3 v){return vec2(atan(v.x,-v.z),asin(clamp(v.y/length(v),-1.,1.)));}
 void main(){fern=0.;u=q.xy+p*q.zw;
-if(ding<.5){vec2 g=zoom.xy+(u-zoom.xy)*zoom.z;float l=(g.x-.5)*PI,b=clamp((.5-g.y)*PI,-1.57,1.57);gl_Position=P*V*vec4(strahl(vec2(l,b))*20.,1.);}
-else{float cb=max(.2,cos((.5-mitte.y)*PI));vec2 w=(u-mitte)*vec2(PI*cb,-PI);w=clamp(w,-1.2,1.2);vec3 s=strahl(w);
+if(ding<.5){vec2 g=zoom.xy+(u-zoom.xy)*zoom.z;gl_Position=P*V*vec4(punkt(g)*20.,1.);}
+else{float cb=form.x<.5?max(.2,cos((.5-mitte.y)*form.y)):1.;vec2 w=(u-mitte)*vec2(form.y*cb,-form.y);w=clamp(w,-1.2,1.2);vec3 s=strahl(w);
 // Gesichtsform: vorn gewoelbt, Nase etwas weiter vorn, Haare aussen weiter hinten
 vec2 x=mat2(cos(kipp),sin(kipp),-sin(kipp),cos(kipp))*(s.xy/-s.z*D);float r=1.-min(1.,dot(x/(masse*vec2(1.18,1.25)),x/(masse*vec2(1.18,1.25))));vec2 n=(x-nase*masse.x)/(masse*vec2(.24,.3));
 float z=relief*masse.x*(1.15*(pow(r,.6)-.62)+.26*exp(-dot(n,n)));
-vec3 a=s/-s.z*(D-z);vec3 k=vec3(seite*.032,0.,0.);vec2 d=winkel(a-k)-winkel(vec3(0.,0.,-D)-k);u=mitte+d/vec2(PI*cb,-PI);
+vec3 a=s/-s.z*(D-z);vec3 k=vec3(seite*.032,0.,0.);vec2 d=winkel(a-k)-winkel(vec3(0.,0.,-D)-k);u=mitte+d/vec2(form.y*cb,-form.y);
 vec4 e=V*M*vec4(a+vec3(0.,0.,D),1.);fern=-e.z;gl_Position=P*e;}
 gl_Position.z=0.;}`;
 const FARBE=`#version 300 es
@@ -47,7 +51,7 @@ precision mediump float;in vec2 u;out vec4 f;uniform sampler2D bild;uniform floa
 const LEER=new Float32Array(6);
 export class Zeichner{
   constructor(gl){
-    this.gl=gl;this.weit=0;this.sauber=1;this.hell=[1,1,1];this.gesicht=[null,null];this.zoom=[.5,.5,1];this.jetzt=null;
+    this.gl=gl;this.weit=0;this.sauber=1;this.hell=[1,1,1];this.gesicht=[null,null];this.form=FORMEN.vr180;this.zoom=[.5,.5,1];this.jetzt=null;
     const bau=(v,f)=>{const p=gl.createProgram();for(const [a,q] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const s=gl.createShader(a);gl.shaderSource(s,q);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));gl.attachShader(p,s)}
       gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);const u={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const n=gl.getActiveUniform(p,i).name.replace('[0]','');u[n]=gl.getUniformLocation(p,n)}return{p,u}};
     this.a=bau(KUGEL,FARBE);this.b=bau(...TAFEL);
@@ -62,12 +66,12 @@ export class Zeichner{
   // Videobild und passende Masken gemeinsam uebernehmen
   // Sofort-Modus: Videobild zwischenlagern, bis seine Maske da ist
   lagern(video,L,t){
-    const gl=this.gl,W=video.videoWidth/2,H=video.videoHeight,K=L.kasten;if(!K[0]||!K[1])return;
+    const gl=this.gl,K=L.kasten;if(!K[0]||!K[1])return;
     let p=L.ring.length<14?null:L.ring.reduce((a,b)=>a.t<b.t?a:b);if(!p){p={tex:[this.neueTex(),this.neueTex()],k:[null,null],t:-1};L.ring.push(p)}
     gl.activeTexture(gl.TEXTURE0);
-    for(const a of[0,1]){const s=Math.min(1,K[a][2]*1.14),x=Math.max(0,Math.min(1-s,K[a][0]-s/2)),y=Math.max(0,Math.min(1-s,K[a][1]-s/2)),n=Math.min(1024,Math.max(256,Math.ceil(s*H/128)*128));let l=this.lein[a];
+    for(const a of[0,1]){const s=Math.min(1,K[a][2]*1.14),x=Math.max(0,Math.min(1-s,K[a][0]-s/2)),y=Math.max(0,Math.min(1-s,K[a][1]-s/2)),n=Math.min(1024,Math.max(256,Math.ceil(s*feld(video,this.form,a,true)[3]/128)*128));let l=this.lein[a];
       if(!l||l.canvas.width<n||l.canvas.width>n*1.6)l=this.lein[a]=new OffscreenCanvas(n,n).getContext('2d',{alpha:false,desynchronized:true});
-      const c=l.canvas.width;l.drawImage(video,(a+x)*W,y*H,s*W,s*H,0,0,c,c);gl.bindTexture(gl.TEXTURE_2D,p.tex[a]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,l.canvas);p.k[a]=[x,y,s,s]}
+      const c=l.canvas.width;hole(l,video,feld(video,this.form,a,true),[x,y,s,s]);gl.bindTexture(gl.TEXTURE_2D,p.tex[a]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,l.canvas);p.k[a]=[x,y,s,s]}
     p.t=t}
   nimm(video,M,t,art,platz=null){
     const gl=this.gl,m=M.m,[i,j,misch]=M.stelle(t),q=[[M.hol(i,0),M.hol(j,0)],[M.hol(i,1),M.hol(j,1)]];
@@ -81,11 +85,11 @@ export class Zeichner{
     gl.activeTexture(gl.TEXTURE0);
     if(art===1){gl.bindTexture(gl.TEXTURE_2D,this.voll);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,video);neu[0].tex=neu[1].tex=this.voll;neu[0].t=[0,0,2,1];neu[1].t=[-1,0,2,1]}
     else for(let a=0;a<2;a++){
-      const W=video.videoWidth/2,H=video.videoHeight,k=huelle(q[a][0].k,q[a][1].k);neu[a].tex=this.teil[a];
+      const E=feld(video,this.form,a,false),W=E[2],H=E[3],k=huelle(q[a][0].k,q[a][1].k);neu[a].tex=this.teil[a];
       if(!k){neu[a].t=[0,0,1,1];continue}
       const s=Math.min(2048,Math.ceil(Math.max(k[2]*W,k[3]*H)*1.1/128)*128);let l=this.lein[a];
       if(!l||l.canvas.width<s||l.canvas.width>s*1.6){l=this.lein[a]=new OffscreenCanvas(s,s).getContext('2d',{alpha:false,desynchronized:true});l.imageSmoothingQuality='medium'}
-      const c=l.canvas.width;l.drawImage(video,(a+k[0])*W,k[1]*H,k[2]*W,k[3]*H,0,0,c,c);
+      const c=l.canvas.width;hole(l,video,E,k);
       gl.bindTexture(gl.TEXTURE_2D,this.teil[a]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,l.canvas);neu[a].t=k}
     this.jetzt=neu;return true}
   auge(a,P,V,ding=null){
@@ -93,7 +97,7 @@ export class Zeichner{
     const {p,u}=this.a;gl.useProgram(p);gl.bindVertexArray(this.netz);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.maske);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,d.tex);
     gl.uniform1i(u.bild,0);gl.uniform1i(u.maske,1);gl.activeTexture(gl.TEXTURE2);const r=ding&&ding.real&&ding.real[a];gl.bindTexture(gl.TEXTURE_2D_ARRAY,r?r.tex:this.maske);gl.uniform1i(u.tiefe,2);gl.uniform4fv(u.nahfern,r?r.nf:[0,0,0,0]);if(r)gl.uniform4fv(u.fenster,r.fenster);gl.activeTexture(gl.TEXTURE0);gl.uniformMatrix4fv(u.P,false,P);gl.uniformMatrix4fv(u.V,false,V);gl.uniform4fv(u.q,k);gl.uniform4fv(u.t,d.t);gl.uniform4fv(u.k0,d.k0);gl.uniform4fv(u.k1,d.k1);gl.uniform2fv(u.lage,d.lage);gl.uniform1f(u.misch,d.misch);gl.uniform1f(u.weit,this.weit);gl.uniform1f(u.sauber,this.sauber);gl.uniform3fv(u.zoom,this.zoom);gl.uniform3fv(u.hell,this.hell);
     const g=this.gesicht[a];if(g){gl.uniform4fv(u.aug,g.aug);gl.uniform3fv(u.blick,g.blick);gl.uniform2fv(u.iris,g.iris);gl.uniform1f(u.roll,g.roll)}else gl.uniform3fv(u.blick,LEER);
-    gl.uniform1f(u.ding,ding?1:0);if(ding){gl.uniformMatrix4fv(u.M,false,ding.M);gl.uniform1f(u.seite,a?1:-1);gl.uniform1f(u.relief,ding.relief);gl.uniform1f(u.D,ding.D);gl.uniform2fv(u.mitte,ding.mitte[a]);gl.uniform2fv(u.masse,ding.masse);gl.uniform2fv(u.nase,ding.nase);gl.uniform1f(u.kipp,ding.kipp||0)}
+    gl.uniform2f(u.form,this.form.typ,this.form.skala);gl.uniform1f(u.ding,ding?1:0);if(ding){gl.uniformMatrix4fv(u.M,false,ding.M);gl.uniform1f(u.seite,a?1:-1);gl.uniform1f(u.relief,ding.relief);gl.uniform1f(u.D,ding.D);gl.uniform2fv(u.mitte,ding.mitte[a]);gl.uniform2fv(u.masse,ding.masse);gl.uniform2fv(u.nase,ding.nase);gl.uniform1f(u.kipp,ding.kipp||0)}
     gl.drawElements(gl.TRIANGLES,this.n,gl.UNSIGNED_SHORT,0)}
   schrift(t){
     if(this.alt===t)return;this.alt=t;const gl=this.gl,c=this.tc||(this.tc=new OffscreenCanvas(1408,640)),x=c.getContext('2d');x.clearRect(0,0,1408,640);x.font='34px system-ui,sans-serif';

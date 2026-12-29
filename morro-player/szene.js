@@ -1,5 +1,5 @@
 import {mal,dreh,lage,um,punkt,richtung,klemm,stufe,winkel} from './mathe.js';
-const EIN=dreh(0,0),KREIS=Math.PI;
+const EIN=dreh(0,0);
 // Das Gesicht als Gegenstand im Raum: Ort, Drehung zum Betrachter, Ruhighalten, Augen
 export class Kopie{
   constructor(O){this.O=O;this.welt=null;this.t=null;this.rel=null;this.s=null;this.a=[null,null];this.da=[0,0]}
@@ -37,7 +37,7 @@ export class Kopie{
       if(k){const q=richtung(um(B),d),e=Math.atan2(q[1],Math.hypot(q[0],q[2]));R=mal(B,dreh(0,-klemm(e*k,-1,1)))}else R=B}
     // Aufrichten: nur die dauerhafte Lage ausgleichen, kurze Bewegungen bleiben
     if(O.auf&&s.lang){const c=Math.cos(s.lang),q=Math.sin(s.lang);R=mal(R,[c,q,0,0,-q,c,0,0,0,0,1,0,0,0,0,1])}
-    const D=.074/Math.tan(klemm(s.h[0]*KREIS,.01,1.2)),hb=.074;
+    const D=.074/Math.tan(klemm(s.h[0]*z.form.skala,.01,1.2)),hb=.074;
     return{M:lage(R,p,O.gross),relief:[0,.6,1][O.relief],D,mitte:[[s.mi[0]-s.de[0],s.mi[1]-s.de[1]],[s.mi[0]+s.de[0],s.mi[1]+s.de[1]]],masse:[hb,hb*s.h[1]/s.h[0]],nase:s.n,kipp:s.rl}}
   // Augenkontakt: wie weit muss die Iris wandern?
   augen(M,t,ding,dt){

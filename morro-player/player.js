@@ -4,6 +4,7 @@ import {Tafel} from './tafel.js';
 import {Kopie} from './szene.js';
 import {Live} from './live.js';
 import {Zimmer} from './zimmer.js';
+import {FORMEN,rate} from './form.js';
 import {mal,dreh,lage,um,punkt,richtung,weg,klemm,winkel} from './mathe.js';
 const $=i=>document.getElementById(i),stand=t=>{$('stand').textContent=t};
 const video=document.createElement('video');
@@ -26,22 +27,24 @@ async function nimm(film,neueMaske){
     videoName='';video.src=URL.createObjectURL(f);
     const ok=await new Promise(r=>{video.onloadeddata=()=>r(true);video.onerror=()=>r(false)});
     if(!ok){stand('Dieses Video kann der Browser nicht abspielen: '+f.name);return}
-    videoName=f.name;letzteZeit=-1}
+    videoName=f.name;letzteZeit=-1;$('form').value=rate(f.name,video.videoWidth,video.videoHeight)}
   zeige()}
 const paare=()=>[...liste.values()].filter(q=>q.film&&q.maske);
 async function weiter(d){const p=paare(),i=p.findIndex(q=>q.film.name===videoName);if(p.length<2)return;const q=p[(i+d+p.length)%p.length];await nimm(q.film,q.maske);await video.play()}
 async function zeige(){
   const ar=navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar').catch(()=>false),da=!!(maske&&videoName);
-  $('ar').disabled=$('messen').disabled=!da||!ar;$('vor').disabled=!da;$('sofort').hidden=!videoName||!!(maske&&!maske.live);$('sofort').disabled=!!maske;
+  $('ar').disabled=$('messen').disabled=!da||!ar;$('vor').disabled=!da;$('sofort').hidden=!videoName||!!(maske&&!maske.live);$('sofort').disabled=!!maske;$('formzeile').hidden=!videoName;
   stand((videoName?`Video: ${videoName}, ${video.videoWidth} x ${video.videoHeight}`:'Video fehlt noch.')+'\n'+(maske?maske.live?`Ohne Maske: Erkennung läuft live (${maske.weg==='GPU'?'Grafikchip':'Prozessor'}).`:`Maske: ${Math.round(maske.dauer)} Sekunden`:'Maske fehlt noch.')+(paare().length>1?`\n${paare().length} Videos mit Maske, im Menü kannst du weiterschalten.`:'')+(da&&!ar?'\nIm Zimmer starten geht nur mit der Brille.':'')+(ergebnis?'\n\n'+ergebnis:''))}
 
 $('sofort').onclick=async()=>{$('sofort').disabled=true;stand('Erkennung lädt, einmalig etwa 35 MB ...');const L=new Live;try{maske=await L.fertig;letzteZeit=-1}catch(e){L.ende();maske=null;$('sofort').disabled=false;stand('Die Live-Erkennung startet hier nicht: '+e.message);return}zeige()};
+for(const [k,f] of Object.entries(FORMEN)){const o=document.createElement('option');o.value=k;o.textContent=f.name;$('form').append(o)}
+$('form').onchange=()=>{letzteZeit=-1;if(maske?.live){maske.kasten=[null,null];maske.einzeln=false;maske.leeren()}};
 // ---- Bild holen: genau dann, wenn der Browser ein neues Videobild meldet
 const ART=['Ausschnitt','Ganzes Bild'];
 let art=0,rueck=0,letzteRueck=0,zeitBild=0,holzeit=0,holzahl=0,letzteZeit=-1,verzug=.12;
 function holen(t){
   if(!z||!maske||Math.abs(t-letzteZeit)<1e-4)return;
-  const a=performance.now();
+  const a=performance.now();z.form=FORMEN[$('form').value]||FORMEN.vr180;if(maske.live)maske.form=z.form;
   if(maske.live){const L=maske;L.punkte=!!(window.pruef?.O&&(pruef.O.augen||pruef.O.halt!=='blick'));
     // Ist die Erkennung langsam, werden nur die Bilder aufgehoben, die gerade geprueft werden
     const los=L.fuettern(video,t);if(los||L.ms<170)z.lagern(video,L,t);letzteZeit=t;
@@ -228,7 +231,7 @@ async function brille(messen){
     if(now-gespeichert>5000){gespeichert=now;merke(merk(),video.currentTime)}
     if(ton)ton.v.delayTime.setTargetAtTime(maske.live?verzug:0,ton.a.currentTime,.3);
     if(ton&&O.ton){if(ton.a.state==='suspended')ton.a.resume();const L=ton.a.listener,f=richtung(blickM,[0,0,-1]),u=richtung(blickM,[0,1,0]);
-      let p=D?[D.M[12],D.M[13],D.M[14]]:null;if(!p){const m=mittelpunkt(),r=richtung(dreh(mitte,nick),[Math.sin((m[0]-.5)*Math.PI),Math.sin((.5-m[1])*Math.PI),-Math.cos((m[0]-.5)*Math.PI)]);p=auge.map((v,i)=>v+r[i]*1.2)}
+      let p=D?[D.M[12],D.M[13],D.M[14]]:null;if(!p){const m=mittelpunkt(),r=richtung(dreh(mitte,nick),[Math.sin((m[0]-.5)*z.form.skala),Math.sin((.5-m[1])*z.form.skala),-Math.cos((m[0]-.5)*z.form.skala)]);p=auge.map((v,i)=>v+r[i]*1.2)}
       if(L.positionX){[L.positionX,L.positionY,L.positionZ].forEach((q,i)=>q.value=auge[i]);[L.forwardX,L.forwardY,L.forwardZ].forEach((q,i)=>q.value=f[i]);[L.upX,L.upY,L.upZ].forEach((q,i)=>q.value=u[i])}else{L.setPosition(...auge);L.setOrientation(...f,...u)}
       [ton.p.positionX,ton.p.positionY,ton.p.positionZ].forEach((q,i)=>q.value=p[i])}
     const M=dreh(mitte??0,nick),zeigen=now<bis&&!T.auf;

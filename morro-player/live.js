@@ -1,8 +1,9 @@
 // Sofort-Modus: gleiche Schnittstelle wie eine Maskendatei, die Masken entstehen aber waehrend des Abspielens
 import {klemm} from './mathe.js';
+import {feld,hole,FORMEN} from './form.js';
 const N=256;
 export class Live{
-  constructor(){this.live=true;this.m=N;this.x=22;this.dauer=0;this.bild=1/60;this.liste=[];this.nr=0;this.kasten=[null,null];this.frei=false;this.weg='';this.ms=0;this.rate=0;this.ring=[];this.punkte=false;this.verloren=0;this.pannen=0;this.sucht=[false,false];this.einzeln=false;this.zuletzt=-1;this.klein=[0,1].map(()=>new OffscreenCanvas(N,N).getContext('2d',{alpha:false}));
+  constructor(){this.form=FORMEN.vr180;this.live=true;this.m=N;this.x=22;this.dauer=0;this.bild=1/60;this.liste=[];this.nr=0;this.kasten=[null,null];this.frei=false;this.weg='';this.ms=0;this.rate=0;this.ring=[];this.punkte=false;this.verloren=0;this.pannen=0;this.sucht=[false,false];this.einzeln=false;this.zuletzt=-1;this.klein=[0,1].map(()=>new OffscreenCanvas(N,N).getContext('2d',{alpha:false}));
     this.w=new Worker(new URL('./erkenner.js',import.meta.url),{type:'module'});
     this.fertig=new Promise((ja,nein)=>{this.w.onmessage=e=>{const d=e.data;if(d.art==='bereit'){this.weg=d.weg;this.frei=true;ja(this)}else if(d.art==='fehler'){this.text=d.text;if(d.wo==='start')nein(new Error(d.text));else{this.frei=true;this.sucht=[false,false];if(++this.pannen>5){this.pannen=0;this.frei=false;this.w.postMessage({art:'start',nur:this.weg})}}}else if(d.art==='suche')this.gefunden(d);else this.maske(d)};this.w.onerror=e=>nein(new Error(e.message||'Erkennung startet nicht'))});
     this.w.postMessage({art:'start',nur:new URLSearchParams(location.search).get('weg')})}
@@ -14,12 +15,10 @@ export class Live{
   // bei jedem neuen Videobild: Erkennung fuettern, wenn sie Zeit hat
   fuettern(video,t){
     if(t<this.zuletzt||t-this.zuletzt>.6)this.leeren();this.zuletzt=t;
-    if(!this.frei)return;const W=video.videoWidth/2,H=video.videoHeight;
-    for(const a of[0,1])if(!this.kasten[a]){if(!this.sucht[a]&&(performance.now()-(this.suchzeit||0)>300)){this.suchzeit=performance.now();this.sucht[a]=true;this.frei=false;const c=new OffscreenCanvas(1024,1024);c.getContext('2d').drawImage(video,a*W,0,W,H,0,0,1024,1024);const b=c.transferToImageBitmap();this.w.postMessage({art:'suche',nr:0,a,bild:b,nicht:this.nicht},[b])}return}
+    if(!this.frei)return;const eins=this.form.teile==='eins';if(eins)this.einzeln=true;
+    for(const a of[0,1])if(!this.kasten[a]){if(!this.sucht[a]&&(performance.now()-(this.suchzeit||0)>300)){this.suchzeit=performance.now();this.sucht[a]=true;this.frei=false;const c=new OffscreenCanvas(1024,1024);hole(c.getContext('2d'),video,feld(video,this.form,a,true),[0,0,1,1]);const b=c.transferToImageBitmap();this.w.postMessage({art:'suche',nr:0,a,bild:b,nicht:this.nicht},[b])}return}
     this.frei=false;const k=this.kasten.map(q=>[q[0]-q[2]/2,q[1]-q[2]/2,q[2],q[2]]),bilder=[];
-    for(const a of this.einzeln?[0]:[0,1]){const x=this.klein[a];x.fillStyle='#000';x.fillRect(0,0,N,N);const q=k[a];
-      const x0=Math.max(0,q[0]),y0=Math.max(0,q[1]),x1=Math.min(1,q[0]+q[2]),y1=Math.min(1,q[1]+q[3]);x.imageSmoothingQuality='medium';
-      x.drawImage(video,(a+x0)*W,y0*H,(x1-x0)*W,(y1-y0)*H,(x0-q[0])/q[2]*N,(y0-q[1])/q[3]*N,(x1-x0)/q[2]*N,(y1-y0)/q[3]*N);bilder.push(x.canvas.transferToImageBitmap())}
+    for(const a of this.einzeln?[0]:[0,1]){const x=this.klein[a];x.fillStyle='#000';x.fillRect(0,0,N,N);x.imageSmoothingQuality='medium';hole(x,video,feld(video,this.form,a,true),k[a]);bilder.push(x.canvas.transferToImageBitmap())}
     this.offen={nr:++this.nr,t,k,los:performance.now()};this.w.postMessage({art:'maske',nr:this.nr,bilder,zeit:performance.now()/1000,punkte:this.punkte},bilder);return true}
   maske(d){this.frei=true;const o=this.offen;if(!o||o.nr!==d.nr)return;
     const dauer=performance.now()-o.los;this.ms+=(dauer-this.ms)*.15;const z=performance.now();if(this.vorher)this.rate+=(1000/(z-this.vorher)-this.rate)*.1;this.vorher=z;
