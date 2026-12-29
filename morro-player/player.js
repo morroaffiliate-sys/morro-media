@@ -31,7 +31,7 @@ async function nimm(film,neueMaske){
     if(video.src)URL.revokeObjectURL(video.src);
     videoName='';video.src=URL.createObjectURL(f);
     const ok=await new Promise(r=>{video.onloadeddata=()=>r(true);video.onerror=()=>r(false)});
-    if(!ok){stand('Dieses Video kann der Browser nicht abspielen: '+f.name);return}
+    if(!ok){stand('Dieses Video kann der Browser nicht abspielen.');return}
     videoName=f.name;if(!neueMaske)$('sichern').hidden=true;letzteZeit=-1;$('form').value=rate(f.name,video.videoWidth,video.videoHeight);if(maske?.live)maske.neu()}
   zeige()}
 const paare=()=>[...liste.values()].filter(q=>q.film&&q.maske);
@@ -39,7 +39,7 @@ async function weiter(d){const p=paare(),i=p.findIndex(q=>q.film.name===videoNam
 async function zeige(){
   const ar=navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar').catch(()=>false),da=!!(maske&&videoName);
   $('ar').disabled=$('messen').disabled=!da||!ar;$('vor').disabled=!da;$('sofort').hidden=!videoName||!!(maske&&!maske.live);$('sofort').disabled=!!maske;$('vorab').hidden=!videoName||!!(maske&&!maske.live);$('formzeile').hidden=!videoName;
-  stand((videoName?`Video: ${videoName}, ${video.videoWidth} x ${video.videoHeight}`:'Video fehlt noch.')+'\n'+(maske?maske.live?`Ohne Maske: Erkennung läuft live (${maske.weg==='GPU'?'Grafikchip':'Prozessor'}).`:`Maske: ${Math.round(maske.dauer)} Sekunden`:'Maske fehlt noch.')+(paare().length>1?`\n${paare().length} Videos mit Maske, im Menü kannst du weiterschalten.`:'')+(da&&!ar?'\nIm Zimmer starten geht nur mit der Brille.':'')+(ergebnis?'\n\n'+ergebnis:''))}
+  stand((videoName?`Video geladen: ${video.videoWidth} x ${video.videoHeight}`:'Video fehlt noch.')+'\n'+(maske?maske.live?`Ohne Maske: Erkennung läuft live (${maske.weg==='GPU'?'Grafikchip':'Prozessor'}).`:`Maske: ${Math.round(maske.dauer)} Sekunden`:'Maske fehlt noch.')+(paare().length>1?`\n${paare().length} Videos mit Maske, im Menü kannst du weiterschalten.`:'')+(da&&!ar?'\nIm Zimmer starten geht nur mit der Brille.':'')+(ergebnis?'\n\n'+ergebnis:''))}
 
 let laedt=false;
 $('sofort').onclick=async()=>{if(laedt||rechnet)return;laedt=true;const nr=laufnr;$('sofort').disabled=$('vorab').disabled=true;stand('Erkennung lädt, einmalig etwa 35 MB ...');const L=new Live;
