@@ -1,4 +1,5 @@
 import {mal,dreh,lage,um,punkt,richtung,klemm,stufe,winkel} from './mathe.js';
+import {sitz} from './puppe.js';
 const EIN=dreh(0,0);
 // Das Gesicht als Gegenstand im Raum: Ort, Drehung zum Betrachter, Ruhighalten, Augen
 export class Kopie{
@@ -17,15 +18,15 @@ export class Kopie{
   entfernen(auge,d){const w=this.welt,r=[w[12]-auge[0],w[13]-auge[1],w[14]-auge[2]],l=Math.hypot(...r)||1,n=klemm(l-d,.25,8);this.schieben(r.map(v=>v/l*n-v))}
   // Mitte und Groesse des Gesichts im Video, beide Augen
   messen(z,M,t,dt){
-    const g=[M.gesicht(t,0),M.gesicht(t,1)];let c=[null,null],h=null,n=[0,-.1],rl=0;
-    for(const a of[0,1]){if(g[a]){c[a]=[g[a][1],g[a][2]];rl=g[a][7]||rl;h=[g[a][3],g[a][4]];const x=klemm(g[a][5],-1,1)*.8,y=klemm(g[a][6],-1,1)*.8*g[a][4]/g[a][3],C=Math.cos(rl),S=Math.sin(rl);n=[x*C-y*S,x*S+y*C-.12]}
+    const g=[M.gesicht(t,0),M.gesicht(t,1)];let c=[null,null],h=null,n=[0,-.1],rl=0,ng=null;
+    for(const a of[0,1]){if(g[a]){c[a]=[g[a][1],g[a][2]];rl=g[a][7]||rl;ng=[g[a][5],g[a][6]];h=[g[a][3],g[a][4]];const x=klemm(g[a][5],-1,1)*.8,y=klemm(g[a][6],-1,1)*.8*g[a][4]/g[a][3],C=Math.cos(rl),S=Math.sin(rl);n=[x*C-y*S,x*S+y*C-.12]}
       else{const j=z.jetzt&&z.jetzt[a],k=j&&(j.k0[2]>0?j.k0:j.k1);if(k&&k[2]>0)c[a]=[k[0]+k[2]/2,k[1]+k[3]*.47]}}
     c[0]=c[0]||c[1];c[1]=c[1]||c[0];if(!c[0])return this.s;
     if(!h){const j=z.jetzt[0],k=j.k0[2]>0?j.k0:j.k1;h=this.s?this.s.h:[k[2]*.16,k[2]*.22]}
     const mi=[(c[0][0]+c[1][0])/2,(c[0][1]+c[1][1])/2],de=[(c[1][0]-c[0][0])/2,(c[1][1]-c[0][1])/2],s=this.s;
-    if(!s||Math.abs(t-this.letzt)>.6||t<this.letzt||Math.hypot(mi[0]-s.roh[0],mi[1]-s.roh[1])>.08)this.s={mi,de,h,n,rl,lang:rl,roh:mi};
+    if(!s||Math.abs(t-this.letzt)>.6||t<this.letzt||Math.hypot(mi[0]-s.roh[0],mi[1]-s.roh[1])>.08)this.s={mi,de,h,n,rl,lang:rl,roh:mi,nl:ng};
     else{const k=T=>1-Math.exp(-dt/T),m=(a,b,f)=>a.map((v,i)=>v+(b[i]-v)*f),r=this.O.ruhig;
-      this.s={mi:m(s.mi,mi,k(r?.07:9)),de:m(s.de,de,k(.4)),h:m(s.h,h,k(r?.5:9)),n:m(s.n,n,k(.1)),rl:s.rl+winkel(rl-s.rl)*k(.08),lang:s.lang+winkel(rl-s.lang)*k(2.5),roh:mi}}
+      this.s={mi:m(s.mi,mi,k(r?.07:9)),de:m(s.de,de,k(.4)),h:m(s.h,h,k(r?.5:9)),n:m(s.n,n,k(.1)),rl:s.rl+winkel(rl-s.rl)*k(.08),lang:s.lang+winkel(rl-s.lang)*k(2.5),roh:mi,nl:ng?s.nl?m(s.nl,ng,k(2.5)):ng:s.nl}}
     this.letzt=t;return this.s}
   // Die beiden Augen des Gesichts, wie sie linkes und rechtes Videobild sehen. Nur wo beide Bilder einzeln vermessen sind
   augpaar(M,t,dt){
@@ -43,8 +44,9 @@ export class Kopie{
   bild(z,M,t,auge,dt){
     this.auge=auge;    const s=this.messen(z,M,t,dt);if(!s||!this.welt)return null;const O=this.O,w=this.welt,p=[w[12],w[13],w[14]],d=[auge[0]-p[0],auge[1]-p[1],auge[2]-p[2]];
     const n=Math.atan2(d[1],Math.hypot(d[0],d[2])),k={folgt:1,bleibt:0,umgekehrt:-.3}[O.neig];
-    let R;
-    if(O.dreh==='zu mir')R=dreh(Math.atan2(d[0],d[2]),-klemm(n*k,-1.25,1.25));
+    let R,ort=p;const hb0=.074,ms=[hb0,hb0*s.h[1]/s.h[0]];this.blick=null;
+    if(O.puppe){const q=sitz(w,this.szenen?this.szenen.richtung(t,s.nl):[0,0],auge,ms,O.gross);R=q.R;ort=q.p;this.blick=q.blick}
+    else if(O.dreh==='zu mir')R=dreh(Math.atan2(d[0],d[2]),-klemm(n*k,-1.25,1.25));
     else{// feste Drehung aus der Lage im Raum, Neigung je nach Wahl dazu
       const l=Math.hypot(w[0],w[1],w[2])||1,B=lage([...w],[0,0,0],1);for(let i=0;i<11;i++)B[i]=w[i]/l;
       if(k){const q=richtung(um(B),d),e=Math.atan2(q[1],Math.hypot(q[0],q[2]));R=mal(B,dreh(0,-klemm(e*k,-1,1)))}else R=B}
@@ -53,7 +55,7 @@ export class Kopie{
     const D=.074/Math.tan(klemm(s.h[0]*z.form.skala,.01,1.2)),hb=.074;
     const mitte=[[s.mi[0]-s.de[0],s.mi[1]-s.de[1]],[s.mi[0]+s.de[0],s.mi[1]+s.de[1]]],ap=this.augpaar(M,t,dt);
     const paar=ap&&[0,1].map(a=>ap.flatMap(q=>{const l=[q[0]-mitte[0][0],q[1]-mitte[0][1]],r=[q[2]-mitte[1][0],q[3]-mitte[1][1]];return[(l[0]+r[0])/2,(l[1]+r[1])/2,...(a?r:l)]}));
-    return{M:lage(R,p,O.gross),paar,eins:this.pa,relief:[0,.6,1][O.relief],D,mitte,masse:[hb,hb*s.h[1]/s.h[0]],nase:s.n,kipp:s.rl}}
+    return{M:lage(R,ort,O.gross),paar,eins:this.pa,relief:[0,.6,1][O.relief],D,mitte,masse:[hb,hb*s.h[1]/s.h[0]],nase:s.n,kipp:s.rl}}
   // Augenkontakt: wie weit muss die Iris wandern?
   augen(M,t,ding,dt){
     const O=this.O;if(!O.augen||!M.x){this.a=[null,null];return[null,null]}
@@ -63,7 +65,7 @@ export class Kopie{
       // Blick = Gesichtsdrehung plus Stellung der Iris im Auge
       const ist=[g[5]+Math.asin(klemm(mi[0]*1.2,-.9,.9)),g[6]-Math.asin(klemm((mi[1]+.04)*1.2,-.9,.9))],fehlt=[w[0]-ist[0],w[1]-ist[1]];
       const nah=1-stufe(.45,.8,Math.hypot(fehlt[0],fehlt[1]*1.2)),ziel=[klemm(fehlt[0],-.34,.34)*nah,klemm(fehlt[1],-.13,.17)*nah];
-      const f=1-Math.exp(-dt/.09),v=this.a[a]||[0,0];this.a[a]=v.map((x,i)=>x+(ziel[i]-x)*f);
+      const f=1-Math.exp(-dt/.09),v=this.a[a]||[0,0];this.a[a]=v.map((x,i)=>x+(ziel[i]-x)*f);if(a&&this.a[0]&&!M.live){const m=this.a[0].map((x,i)=>(x+this.a[1][i])/2);this.a[1]=m}
       const b=[];o.forEach(i=>{const auf=O.augen*this.da[a]*(1-stufe(.42,.6,Math.abs(g[5])))*stufe(.13,.3,g[i+3])*stufe(.3,.6,g[0]);b.push(this.a[a][0]*.8*g[i+2]*auf,-this.a[a][1]*.8*g[i+2]*auf,auf>.02?g[i+6]:0)});
       return{aug:[g[8],g[9],g[10],g[11],g[15],g[16],g[17],g[18]],blick:b,iris:[g[12],g[13],g[19],g[20]],roll:g[7]}})}
 }

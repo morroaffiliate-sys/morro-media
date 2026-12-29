@@ -23,7 +23,7 @@ vec4 e=V*M*vec4(a+vec3(0.,0.,D),1.);fern=-e.z;gl_Position=P*e;}
 gl_Position.z=0.;}`;
 const FARBE=`#version 300 es
 precision highp float;precision highp sampler2DArray;
-in vec2 u;in float fern;out vec4 f;uniform sampler2D bild;uniform sampler2DArray maske,tiefe;uniform vec4 fenster;uniform vec4 nahfern;uniform vec4 t,k0,k1;uniform vec2 lage;uniform float misch,weit,sauber;uniform vec3 hell;uniform float sicht;uniform vec4 aug[2];uniform vec3 blick[2];uniform vec2 iris[2];uniform float roll;
+in vec2 u;in float fern;out vec4 f;uniform sampler2D bild;uniform sampler2DArray maske,tiefe;uniform vec4 fenster;uniform vec4 nahfern;uniform vec4 t,k0,k1;uniform vec2 lage;uniform float misch,weit,sauber;uniform vec3 hell;uniform float sicht;uniform vec4 aug[2];uniform vec3 blick[2];uniform vec2 iris[2];uniform float roll;uniform vec4 hals;
 float ms(vec4 k,float s,vec2 v){if(k.z<=0.)return 0.;vec2 x=(v-k.xy)/k.zw;if(any(lessThan(x,vec2(0)))||any(greaterThan(x,vec2(1))))return 0.;vec2 r=texture(maske,vec3(x,s)).rg;return mix(r.r,r.g,weit);}
 float am(vec2 v){return smoothstep(.06,.94,mix(ms(k0,lage.x,v),ms(k1,lage.y,v),misch));}
 vec3 farbe(vec2 v){return texture(bild,(v-t.xy)/t.zw).rgb;}
@@ -49,7 +49,7 @@ vec3 rein=s*clamp(mix(y,z,.45)/max(z,.03),.35,1.6);c=mix(c,rein,smoothstep(.97,.
 a*=mix(1.,smoothstep(0.,.35,a),sauber*.6);}}
 // Was in Wirklichkeit davor ist (Hand, Tasse, Tuer), verdeckt das Gesicht
 if(nahfern.z>.5){vec2 w=(gl_FragCoord.xy-fenster.xy)/fenster.zw;float s=0.;for(int i=0;i<4;i++){float d=texture(tiefe,vec3(w+R[i*2]*.006,nahfern.w)).r;float m=nahfern.z>1.5?d*nahfern.x:nahfern.x*nahfern.y/max(nahfern.y-d*(nahfern.y-nahfern.x),1e-5);s+=smoothstep(-.03,.03,m-fern);}a*=s*.25;if(a<.004)discard;}
-a*=sicht;c=clamp(c*hell,0.,1.);f=vec4(c*a,a);}`;
+if(hals.z>0.){vec2 h=(u-hals.xy)/hals.z;float t=dot(h,vec2(-sin(hals.w),cos(hals.w)));a*=1.-smoothstep(1.06,1.75,t);if(a<.004)discard;}a*=sicht;c=clamp(c*hell,0.,1.);f=vec4(c*a,a);}`;
 const TAFEL=[`#version 300 es
 in vec2 p;uniform mat4 P,V;uniform vec4 o;out vec2 u;void main(){u=p;gl_Position=P*V*vec4(o.x+(p.x-.5)*o.z,o.y+(.5-p.y)*o.w,0.,1.);gl_Position.z=0.;}`,`#version 300 es
 precision mediump float;in vec2 u;out vec4 f;uniform sampler2D bild;uniform float rund;void main(){if(rund>.5){float d=length(u-.5)*2.;float a=1.-smoothstep(.75,1.,d);f=vec4(vec3(mix(1.,.1,smoothstep(.45,.6,d)))*a,a);}else f=texture(bild,u);}`];
@@ -102,7 +102,7 @@ export class Zeichner{
   auge(a,P,V,ding=null){
     const gl=this.gl,d=this.jetzt&&this.jetzt[a];if(!d)return;const k=huelle(d.k0,d.k1);if(!k)return;
     const {p,u}=this.a;gl.useProgram(p);gl.bindVertexArray(this.netz);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.maske);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,d.tex);
-    gl.uniform1i(u.bild,0);gl.uniform1i(u.maske,1);gl.activeTexture(gl.TEXTURE2);const r=ding&&ding.real&&ding.real[a];gl.bindTexture(gl.TEXTURE_2D_ARRAY,r?r.tex:this.maske);gl.uniform1i(u.tiefe,2);gl.uniform4fv(u.nahfern,r?r.nf:[0,0,0,0]);if(r)gl.uniform4fv(u.fenster,r.fenster);gl.activeTexture(gl.TEXTURE0);gl.uniformMatrix4fv(u.P,false,P);gl.uniformMatrix4fv(u.V,false,V);gl.uniform4fv(u.q,k);gl.uniform4fv(u.t,d.t);gl.uniform4fv(u.k0,d.k0);gl.uniform4fv(u.k1,d.k1);gl.uniform2fv(u.lage,d.lage);gl.uniform1f(u.misch,d.misch);gl.uniform1f(u.weit,this.weit);gl.uniform1f(u.sauber,this.sauber);gl.uniform3fv(u.zoom,this.zoom);gl.uniform3fv(u.hell,this.hell);gl.uniform1f(u.sicht,this.sicht);
+    gl.uniform1i(u.bild,0);gl.uniform1i(u.maske,1);gl.activeTexture(gl.TEXTURE2);const r=ding&&ding.real&&ding.real[a];gl.bindTexture(gl.TEXTURE_2D_ARRAY,r?r.tex:this.maske);gl.uniform1i(u.tiefe,2);gl.uniform4fv(u.nahfern,r?r.nf:[0,0,0,0]);if(r)gl.uniform4fv(u.fenster,r.fenster);gl.activeTexture(gl.TEXTURE0);gl.uniformMatrix4fv(u.P,false,P);gl.uniformMatrix4fv(u.V,false,V);gl.uniform4fv(u.q,k);gl.uniform4fv(u.t,d.t);gl.uniform4fv(u.k0,d.k0);gl.uniform4fv(u.k1,d.k1);gl.uniform2fv(u.lage,d.lage);gl.uniform1f(u.misch,d.misch);gl.uniform1f(u.weit,this.weit);gl.uniform1f(u.sauber,this.sauber);gl.uniform3fv(u.zoom,this.zoom);gl.uniform3fv(u.hell,this.hell);gl.uniform1f(u.sicht,this.sicht*(this.sicht2??1));gl.uniform4fv(u.hals,this.hals&&this.hals[a]||[0,0,0,0]);
     const g=this.gesicht[a];if(g){gl.uniform4fv(u.aug,g.aug);gl.uniform3fv(u.blick,g.blick);gl.uniform2fv(u.iris,g.iris);gl.uniform1f(u.roll,g.roll)}else gl.uniform3fv(u.blick,LEER);
     gl.uniform2f(u.form,this.form.typ,this.form.skala);gl.uniform1f(u.ding,ding?1:0);if(ding){gl.uniformMatrix4fv(u.M,false,ding.M);gl.uniform1f(u.seite,a?1:-1);gl.uniform1f(u.relief,ding.relief);gl.uniform1f(u.D,ding.D);gl.uniform2fv(u.mitte,ding.mitte[a]);gl.uniform2fv(u.masse,ding.masse);gl.uniform2fv(u.nase,ding.nase);gl.uniform1f(u.kipp,ding.kipp||0);const q=ding.paar&&ding.paar[a];gl.uniform1f(u.eins,q?ding.eins:0);if(q)gl.uniform4fv(u.paar,q)}else gl.uniform2fv(u.fern2,this.fern?this.fern[a]:[0,0]);
     gl.drawElements(gl.TRIANGLES,this.n,gl.UNSIGNED_SHORT,0)}
