@@ -14,7 +14,7 @@ vec4 e=V*M*vec4(a+vec3(0.,0.,D),1.);fern=-e.z;gl_Position=P*e;}
 gl_Position.z=0.;}`;
 const FARBE=`#version 300 es
 precision highp float;precision highp sampler2DArray;
-in vec2 u;in float fern;out vec4 f;uniform sampler2D bild;uniform sampler2DArray maske,tiefe;uniform vec4 fenster;uniform vec4 nahfern;uniform vec4 t,k0,k1;uniform vec2 lage;uniform float misch,weit,sauber,hell;uniform vec4 aug[2];uniform vec3 blick[2];uniform vec2 iris[2];uniform float roll;
+in vec2 u;in float fern;out vec4 f;uniform sampler2D bild;uniform sampler2DArray maske,tiefe;uniform vec4 fenster;uniform vec4 nahfern;uniform vec4 t,k0,k1;uniform vec2 lage;uniform float misch,weit,sauber;uniform vec3 hell;uniform vec4 aug[2];uniform vec3 blick[2];uniform vec2 iris[2];uniform float roll;
 float ms(vec4 k,float s,vec2 v){if(k.z<=0.)return 0.;vec2 x=(v-k.xy)/k.zw;if(any(lessThan(x,vec2(0)))||any(greaterThan(x,vec2(1))))return 0.;vec2 r=texture(maske,vec3(x,s)).rg;return mix(r.r,r.g,weit);}
 float am(vec2 v){return smoothstep(.06,.94,mix(ms(k0,lage.x,v),ms(k1,lage.y,v),misch));}
 vec3 farbe(vec2 v){return texture(bild,(v-t.xy)/t.zw).rgb;}
@@ -47,7 +47,7 @@ precision mediump float;in vec2 u;out vec4 f;uniform sampler2D bild;uniform floa
 const LEER=new Float32Array(6);
 export class Zeichner{
   constructor(gl){
-    this.gl=gl;this.weit=0;this.sauber=1;this.hell=1;this.gesicht=[null,null];this.zoom=[.5,.5,1];this.jetzt=null;
+    this.gl=gl;this.weit=0;this.sauber=1;this.hell=[1,1,1];this.gesicht=[null,null];this.zoom=[.5,.5,1];this.jetzt=null;
     const bau=(v,f)=>{const p=gl.createProgram();for(const [a,q] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const s=gl.createShader(a);gl.shaderSource(s,q);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));gl.attachShader(p,s)}
       gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);const u={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const n=gl.getActiveUniform(p,i).name.replace('[0]','');u[n]=gl.getUniformLocation(p,n)}return{p,u}};
     this.a=bau(KUGEL,FARBE);this.b=bau(...TAFEL);
@@ -91,7 +91,7 @@ export class Zeichner{
   auge(a,P,V,ding=null){
     const gl=this.gl,d=this.jetzt&&this.jetzt[a];if(!d)return;const k=huelle(d.k0,d.k1);if(!k)return;
     const {p,u}=this.a;gl.useProgram(p);gl.bindVertexArray(this.netz);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.maske);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,d.tex);
-    gl.uniform1i(u.bild,0);gl.uniform1i(u.maske,1);gl.activeTexture(gl.TEXTURE2);const r=ding&&ding.real&&ding.real[a];gl.bindTexture(gl.TEXTURE_2D_ARRAY,r?r.tex:this.maske);gl.uniform1i(u.tiefe,2);gl.uniform4fv(u.nahfern,r?r.nf:[0,0,0,0]);if(r)gl.uniform4fv(u.fenster,r.fenster);gl.activeTexture(gl.TEXTURE0);gl.uniformMatrix4fv(u.P,false,P);gl.uniformMatrix4fv(u.V,false,V);gl.uniform4fv(u.q,k);gl.uniform4fv(u.t,d.t);gl.uniform4fv(u.k0,d.k0);gl.uniform4fv(u.k1,d.k1);gl.uniform2fv(u.lage,d.lage);gl.uniform1f(u.misch,d.misch);gl.uniform1f(u.weit,this.weit);gl.uniform1f(u.sauber,this.sauber);gl.uniform3fv(u.zoom,this.zoom);gl.uniform1f(u.hell,this.hell);
+    gl.uniform1i(u.bild,0);gl.uniform1i(u.maske,1);gl.activeTexture(gl.TEXTURE2);const r=ding&&ding.real&&ding.real[a];gl.bindTexture(gl.TEXTURE_2D_ARRAY,r?r.tex:this.maske);gl.uniform1i(u.tiefe,2);gl.uniform4fv(u.nahfern,r?r.nf:[0,0,0,0]);if(r)gl.uniform4fv(u.fenster,r.fenster);gl.activeTexture(gl.TEXTURE0);gl.uniformMatrix4fv(u.P,false,P);gl.uniformMatrix4fv(u.V,false,V);gl.uniform4fv(u.q,k);gl.uniform4fv(u.t,d.t);gl.uniform4fv(u.k0,d.k0);gl.uniform4fv(u.k1,d.k1);gl.uniform2fv(u.lage,d.lage);gl.uniform1f(u.misch,d.misch);gl.uniform1f(u.weit,this.weit);gl.uniform1f(u.sauber,this.sauber);gl.uniform3fv(u.zoom,this.zoom);gl.uniform3fv(u.hell,this.hell);
     const g=this.gesicht[a];if(g){gl.uniform4fv(u.aug,g.aug);gl.uniform3fv(u.blick,g.blick);gl.uniform2fv(u.iris,g.iris);gl.uniform1f(u.roll,g.roll)}else gl.uniform3fv(u.blick,LEER);
     gl.uniform1f(u.ding,ding?1:0);if(ding){gl.uniformMatrix4fv(u.M,false,ding.M);gl.uniform1f(u.seite,a?1:-1);gl.uniform1f(u.relief,ding.relief);gl.uniform1f(u.D,ding.D);gl.uniform2fv(u.mitte,ding.mitte[a]);gl.uniform2fv(u.masse,ding.masse);gl.uniform2fv(u.nase,ding.nase);gl.uniform1f(u.kipp,ding.kipp||0)}
     gl.drawElements(gl.TRIANGLES,this.n,gl.UNSIGNED_SHORT,0)}

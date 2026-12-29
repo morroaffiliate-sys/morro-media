@@ -1,8 +1,8 @@
 import {um,punkt,richtung} from './mathe.js';
 // Bedientafel im Raum: wird nur neu gezeichnet, wenn sich etwas aendert
-const W=1200,H=1482,Z=88,R=22;
+const W=1200,H=1078,Z=88,R=22;
 export class Tafel{
-  constructor(){this.c=new OffscreenCanvas(W,H);this.auf=false;this.m=null;this.b=.62;this.h=this.b*H/W;this.felder=[];this.bild='';this.neu=true;this.punkt=null}
+  constructor(){this.c=new OffscreenCanvas(W,H);this.auf=false;this.m=null;this.b=.68;this.h=this.b*H/W;this.felder=[];this.bild='';this.neu=true;this.punkt=null}
   zeichne(reihen,titel){
     const s=JSON.stringify([reihen.map(r=>[r.t,r.k.map(k=>[k.t,k.an])]),titel,this.ueber]);if(s===this.bild)return false;this.bild=s;
     const x=this.c.getContext('2d');x.clearRect(0,0,W,H);x.fillStyle='rgba(20,23,26,.94)';x.beginPath();x.roundRect(0,0,W,110+reihen.length*Z,40);x.fill();
